@@ -44,6 +44,10 @@ impl Sink {
         self.events.publish(&self.port, text, "status");
     }
 
+    fn raw(&self, data: &[u8]) {
+        self.events.publish(&self.port, &crate::util::base64(data), "raw");
+    }
+
     fn write(&self, data: &str) -> Result<()> {
         let Some(handle) = &self.handle else {
             let shown = data.replace('\r', "\\r").replace('\n', "\\n");
@@ -112,6 +116,7 @@ fn read_loop(sink: Sink, baud: u32, mut reader: Box<dyn SerialPort>, stop: Arc<A
     while !stop.load(Ordering::SeqCst) {
         match reader.read(&mut chunk) {
             Ok(n) if n > 0 => {
+                sink.raw(&chunk[..n]);
                 buffer.extend_from_slice(&chunk[..n]);
                 last = Instant::now();
                 while let Some(end) = buffer.iter().position(|&b| b == b'\n') {
@@ -158,6 +163,7 @@ fn demo_loop(sink: Sink, stop: Arc<AtomicBool>) {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
+        sink.raw(format!("{}\r\n", DEMO_LINES[index % DEMO_LINES.len()]).as_bytes());
         sink.received(DEMO_LINES[index % DEMO_LINES.len()]);
         // A slowly changing reading, so the plot has something to draw.
         let i = index as f64;

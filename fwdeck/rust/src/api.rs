@@ -7,7 +7,8 @@ use crate::jobs::{run_captured, Jobs, Step};
 use crate::ports::{self, Ports};
 use crate::production::{Batch, Bench};
 use crate::util::{self, err, io, quote, Result};
-use crate::{analyze, ota, project, sizes};
+use crate::pty::Terminals;
+use crate::{analyze, linux, ota, project, sizes};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,6 +21,7 @@ pub struct App {
     pub events: Arc<Events>,
     pub ports: Arc<Ports>,
     pub jobs: Jobs,
+    pub terminals: Terminals,
     pub replies: Arc<AutoReply>,
     pub batch: Arc<Batch>,
     uploads: Mutex<HashMap<String, Firmware>>,
@@ -114,6 +116,7 @@ impl App {
         Ok(Arc::new(App {
             token: util::random_hex(24),
             jobs: Jobs::new(events.clone(), ports.clone()),
+            terminals: Terminals::new(events.clone()),
             data,
             events,
             ports,
@@ -126,6 +129,7 @@ impl App {
     pub fn shutdown(&self) {
         self.batch.stop("Đã dừng");
         self.jobs.stop_all();
+        self.terminals.close_all();
         self.ports.close_all();
     }
 
@@ -242,6 +246,27 @@ impl App {
                 Ok(a.batch.status())
             },
             "/api/production/next" => |a, _| a.batch.next().map(|_| a.batch.status()),
+            "/api/linux/load" => |_, b| {
+                let (config, saved) = linux::load(text(b, "dir"))?;
+                Ok(json!({"config": config, "saved": saved}))
+            },
+            "/api/linux/save" => |_, b| linux::save(text(b, "dir"), &parse(&b["config"])?).map(|_| json!({})),
+            "/api/linux/plan" => |_, b| {
+                let steps = linux::plan(text(b, "dir"), &parse(&b["config"])?, text(b, "action"))?;
+                Ok(json!({"commands": steps.iter().map(Step::shown).collect::<Vec<_>>()}))
+            },
+            "/api/linux/run" => App::linux_run,
+            "/api/pty/open" => App::pty_open,
+            "/api/pty/send" => |a, b| a.terminals.send("ssh", text(b, "data").as_bytes()).map(|_| json!({})),
+            "/api/pty/resize" => |a, b| {
+                let size = |key: &str| b[key].as_u64().unwrap_or(0).min(1000) as u16;
+                a.terminals.resize("ssh", size("cols"), size("rows"));
+                Ok(json!({}))
+            },
+            "/api/pty/close" => |a, _| {
+                a.terminals.close("ssh");
+                Ok(json!({}))
+            },
             "/api/ota" => App::ota,
             "/api/ota/discover" => |_, _| Ok(json!({"hosts": ota::discover()?})),
             _ => return None,
@@ -321,6 +346,40 @@ impl App {
             "dir": info.dir, "name": info.name, "type": info.kind, "envs": info.envs, "env": info.env,
             "chip": info.chip, "build": info.build, "clean": info.clean, "files": files, "elf": elf,
         }))
+    }
+
+    fn linux_run(&self, body: &Value) -> Result<Value> {
+        let config: linux::Config = parse(&body["config"])?;
+        let action = text(body, "action");
+        let channel = if matches!(action, "log" | "journal" | "dmesg") { "linux-log" } else { "linux" };
+        let steps = match action {
+            "push" => {
+                let file = self.file(required(body, "file")?)?;
+                linux::push(&config, Path::new(&file.path), required(body, "dest")?)?
+            }
+            "pull" => linux::pull(&config, text(body, "path"), &PathBuf::from(util::home()).join("Downloads"))?,
+            _ => linux::plan(text(body, "dir"), &config, action)?,
+        };
+        // A new log view replaces the one that is following.
+        if channel == "linux-log" {
+            self.jobs.stop(channel);
+            for _ in 0..30 {
+                if !self.jobs.busy(channel) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+        self.jobs.run(channel, steps, None, String::new())?;
+        Ok(json!({}))
+    }
+
+    fn pty_open(&self, body: &Value) -> Result<Value> {
+        let config: linux::Config = parse(&body["config"])?;
+        let argv = linux::ssh_argv(&config.target, false)?;
+        let size = |key: &str| body[key].as_u64().unwrap_or(0).min(1000) as u16;
+        self.terminals.open("ssh", &argv, size("cols"), size("rows"))?;
+        Ok(json!({}))
     }
 
     fn ota(&self, body: &Value) -> Result<Value> {

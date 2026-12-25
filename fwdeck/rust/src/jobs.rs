@@ -15,6 +15,15 @@ pub enum Step {
     Shell(String),
 }
 
+impl Step {
+    pub fn shown(&self) -> String {
+        match self {
+            Step::Argv(a) => join_command(a),
+            Step::Shell(s) => s.clone(),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Job {
     cancelled: AtomicBool,
@@ -144,10 +153,7 @@ impl Jobs {
                     ok = false;
                     break;
                 }
-                let mut shown = match step {
-                    Step::Argv(a) => join_command(a),
-                    Step::Shell(s) => s.clone(),
-                };
+                let mut shown = step.shown();
                 if !hide.is_empty() {
                     shown = shown.replace(&quote(&hide), "****").replace(&hide, "****");
                 }

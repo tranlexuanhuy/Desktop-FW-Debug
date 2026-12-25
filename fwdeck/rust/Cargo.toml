@@ -16,6 +16,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 serialport = { version = "4", default-features = false }
 sha2 = "0.10"
+toml = "0.8"
 tauri = { version = "2", features = [], optional = true }
 
 [target.'cfg(unix)'.dependencies]

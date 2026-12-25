@@ -1,7 +1,7 @@
 "use strict";
 
 const TOKEN = document.querySelector('meta[name="token"]').content;
-const BAUDS = [9600, 19200, 38400, 57600, 74880, 115200, 230400, 460800, 921600, 1000000];
+const BAUDS = [9600, 19200, 38400, 57600, 74880, 115200, 230400, 460800, 921600, 1000000, 1500000, 2000000, 3000000];
 const MAX_LINES = 3000;
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -198,6 +198,7 @@ function buildPane(pane) {
     row.hidden = (view.errorsOnly && !important) || (pattern !== null && !pattern.test(row.dataset.plain));
   };
   view.add = (event) => {
+    if (event.kind === "raw") return view.raw?.(fromBase64(event.text));
     const row = logLine(event);
     // Replies to the power view's own queries stay out of the log.
     if (event.kind === "line" && view.power?.feed(row.dataset.plain, row.dataset.level, Number(row.dataset.time))) return;
@@ -218,7 +219,9 @@ function buildPane(pane) {
     port.dataset.want = pane.port;
     fillPorts(port);
     const baud = el("select");
-    for (const b of BAUDS) baud.append(el("option", { value: b, textContent: b }));
+    const rates = BAUDS.includes(pane.baud) ? BAUDS : [...BAUDS, pane.baud];
+    for (const b of rates) baud.append(el("option", { value: b, textContent: b }));
+    baud.append(el("option", { value: "other", textContent: "Khác…" }));
     baud.value = pane.baud;
     view.connect = () =>
       attempt(api("/api/serial/open", { port: port.value, baud: Number(baud.value) }).then(() => view.setOpen(true)));
@@ -246,12 +249,30 @@ function buildPane(pane) {
       highlight(log, row);
       view.power.mark(Number(row.dataset.time));
     };
-    port.onchange = () => { pane.port = port.value; view.setOpen(false); log.replaceChildren(); view.power.clear(); savePanes(); };
-    baud.onchange = () => {
+    port.onchange = () => { pane.port = port.value; view.setOpen(false); log.replaceChildren(); view.power.clear(); view.clearRaw(); savePanes(); };
+    baud.onchange = async () => {
+      if (baud.value === "other") {
+        const value = Number(await askText("Baud rate:"));
+        if (!Number.isInteger(value) || value < 50 || value > 20000000) { baud.value = pane.baud; return; }
+        baud.insertBefore(el("option", { value, textContent: value }), baud.lastChild);
+        baud.value = value;
+      }
       pane.baud = Number(baud.value); savePanes();
       if (view.isOpen) attempt(api("/api/serial/open", { port: port.value, baud: pane.baud }));
     };
-    bar.append(port, baud, connect,
+    // Full terminal: keys go straight to the board, for shells, vi and top.
+    const screen = makeTerm(queued((data) => api("/api/serial/send", { port: pane.port, data })));
+    screen.node.hidden = true;
+    view.screen = screen;
+    view.raw = (bytes) => screen.write(bytes);
+    view.clearRaw = () => screen.clear();
+    const full = button("⌨ Terminal", "Terminal đầy đủ: gõ trực tiếp, dùng được vi, top, Tab, Ctrl+C", () => {
+      const on = full.classList.toggle("on");
+      screen.node.hidden = !on;
+      log.hidden = on;
+      if (on) screen.focus();
+    });
+    bar.append(port, baud, connect, full,
       button("Reset", "Reset board qua RTS", () => attempt(api("/api/serial/reset", { port: port.value }))));
   } else {
     const select = el("select");
@@ -311,7 +332,7 @@ function buildPane(pane) {
     bar.append(filter, toggle, supply, errors, pause);
   } else bar.append(filter, errors, pause);
   bar.append(
-    button("⌫", "Xoá màn hình", () => log.replaceChildren()),
+    button("⌫", "Xoá màn hình", () => { log.replaceChildren(); view.clearRaw?.(); }),
     button("⤓", "Lưu log ra file", () => {
       const text = $$(":scope > div", log).map((r) => r.textContent).join("\n");
       download(`log-${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}.txt`, text);
@@ -329,8 +350,11 @@ function buildPane(pane) {
     }));
 
   root.append(tipBox);
-  if (view.plot) root.append(view.plot.node, makeSplitView(view, log));
-  else root.append(log);
+  if (view.plot) {
+    const body = makeSplitView(view, log);
+    body.append(view.screen.node);
+    root.append(view.plot.node, body);
+  } else root.append(log);
   if (pane.type === "serial") {
     const input = el("input", { placeholder: "gửi xuống thiết bị… (↑ để lấy lại)" });
     const ending = el("select");
@@ -347,7 +371,14 @@ function buildPane(pane) {
     };
     root.append(makeMacros(input, (text) =>
       attempt(api("/api/serial/send", { port: pane.port, data: text + ending.value }))),
-      el("div", { className: "send" }, input, ending));
+      el("div", { className: "send" }, input, ending,
+        ...[["Ctrl+C", "\x03", "Ngắt lệnh đang chạy"], ["Ctrl+D", "\x04", "Thoát / kết thúc nhập"],
+          ["Ctrl+Z", "\x1a", "Tạm dừng tiến trình"], ["Tab", "\t", "Gửi chữ đang gõ kèm Tab"], ["Esc", "\x1b", "Gửi Esc"]]
+          .map(([label, code, title]) => button(label, title, () => {
+            const typed = code === "\t" ? input.value : "";
+            if (typed) input.value = "";
+            attempt(api("/api/serial/send", { port: pane.port, data: typed + code }));
+          }))));
   }
   views.set(pane, view);
   $("#grid").append(root);
@@ -472,6 +503,7 @@ function connectEvents() {
       $("#o-log").replaceChildren();
       return;
     }
+    if (event.channel === "ssh" || event.channel.startsWith("linux")) return linuxEvent(event);
     if (event.channel === "flash") return flashEvent(event);
     if (event.channel === "project") return projectEvent(event);
     if (event.channel === "production" || event.channel === "ota") return toolEvent(event);
@@ -758,6 +790,7 @@ $$("nav button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
     showTab(load("tab", "project"));
     startFeatures();
     startTools();
+    startLinux();
     connectEvents();
     setInterval(() => refreshPorts().catch(() => notify("Mất kết nối tới server, chạy lại FW Deck rồi tải lại trang")), 3000);
   } catch (error) {

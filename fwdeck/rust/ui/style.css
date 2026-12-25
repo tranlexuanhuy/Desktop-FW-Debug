@@ -147,7 +147,9 @@ input.wide { flex: 1; min-width: 0; }
 .tip span { flex: 1; }
 .tip button { min-height: 20px; padding: 0 6px; }
 .send { display: flex; gap: 4px; padding: 4px 6px; }
-.send input { flex: 1; min-width: 0; font-family: var(--mono); }
+.send button { padding: 4px 6px; }
+.send { flex-wrap: wrap; }
+.send input { flex: 1; min-width: 160px; font-family: var(--mono); }
 .macros { display: flex; flex-wrap: wrap; gap: 3px; padding: 4px 6px 0; border-top: 1px solid var(--line); }
 .macros button { font: 11px var(--mono); padding: 0 8px; min-height: 21px; border-radius: 99px; }
 .plot { border-bottom: 1px solid var(--line); background: var(--term); color: #dbe0f0; padding: 4px 8px; }
@@ -281,3 +283,12 @@ aside { width: var(--side, 196px); }
 .pw-stats:empty, .pw-hint:empty { display: none; }
 .pw-hint { color: #fbbf24; }
 .log .hit { outline: 1px solid var(--accent); background: var(--soft); }
+
+/* full terminal */
+.term { flex: 1; min-width: 0; min-height: 0; background: #07080d; padding: 4px 6px; overflow: hidden; }
+.term[hidden], .split-view > .log[hidden] { display: none; }
+.term-box { display: flex; flex-direction: column; height: 340px; resize: vertical; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; }
+#linux .stack.grow > .card.fill { flex: none; }
+#linux .card .log { height: 220px; resize: vertical; }
+#l-files { width: 100%; font-family: var(--mono); resize: vertical; }
+#ask-text { white-space: pre-wrap; word-break: break-word; max-height: 50vh; overflow: auto; }
