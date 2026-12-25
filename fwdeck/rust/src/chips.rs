@@ -165,15 +165,29 @@ pub fn find_tool(name: &str) -> Option<String> {
     let names = executable_names(name);
     let path = std::env::var_os("PATH").unwrap_or_default();
     for dir in std::env::split_paths(&path).filter(|d| !d.as_os_str().is_empty()) {
-        if let Some(found) = names.iter().map(|n| dir.join(n)).find(|p| p.is_file()) {
+        if let Some(found) = names.iter().map(|n| dir.join(n)).find(|p| runnable(p)) {
             return Some(found.to_string_lossy().into_owned());
         }
     }
     tool_folders(&util::home())
         .iter()
         .flat_map(|folder| names.iter().map(move |n| format!("{folder}/{n}")))
-        .find_map(|pattern| util::glob(&pattern).pop())
+        .find_map(|pattern| util::glob(&pattern).into_iter().rev().find(|p| runnable(p)))
         .map(|p| p.to_string_lossy().into_owned())
+}
+
+/// A file that can be started. A script whose interpreter was removed (a Python
+/// tool left behind by a Homebrew upgrade) only fails with "os error 2".
+fn runnable(path: &std::path::Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 256];
+    let Ok(read) = std::fs::File::open(path).and_then(|mut f| f.read(&mut head)) else { return false };
+    let Some(shebang) = head[..read].strip_prefix(b"#!") else { return true };
+    let line = String::from_utf8_lossy(shebang);
+    match line.lines().next().and_then(|l| l.split_whitespace().next()) {
+        Some(interpreter) if cfg!(unix) => std::path::Path::new(interpreter).exists(),
+        _ => true,
+    }
 }
 
 pub fn parse_address(text: &str) -> Result<u64> {
@@ -676,6 +690,19 @@ mod tests {
         let files = [file("bootloader.bin", "0x0", 0x9000, Some(9)), file("app.bin", "0x8000", 100, None)];
         let text = check_files(get("esp32").unwrap(), &files).join(" ");
         assert!(text.contains("ESP32-S3") && text.contains("0x1000") && text.contains("đè"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skips_scripts_with_a_missing_interpreter() {
+        let dir = std::env::temp_dir().join(format!("fwdeck-runnable-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("tool");
+        std::fs::write(&script, "#!/nowhere/python3\n").unwrap();
+        assert!(!runnable(&script));
+        std::fs::write(&script, "#!/bin/sh\n").unwrap();
+        assert!(runnable(&script));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
