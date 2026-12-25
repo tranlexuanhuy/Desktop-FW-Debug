@@ -1,4 +1,4 @@
-// Debug view: voltage and current over time, with firmware events from the log on the same axis.
+// Debug view: current and voltage over time, with firmware events from the log on the same axis.
 "use strict";
 
 const VOLT_RE = /\b(?:v|vbus|vout|volt(?:age)?)(_?mv)?\s*[=:]\s*(-?\d+(?:\.\d+)?)\s*(mv)?/i;
@@ -11,16 +11,56 @@ const MAX_UNANSWERED = 10;
 const MAX_EVENTS = 500;
 // Events of one kind closer together than this are one marker.
 const MERGE_MS = 1500;
+// A line that is only a reading belongs on the chart, not in the log.
+const READING_ONLY = /^\[PWR[\w-]*\]\s*V=[\d.]+\s+I=[\d.]+\s*mA\s*$/;
+const AMP_COLOUR = "#3b8eea", VOLT_COLOUR = "#c98500";
+// A voltage this far under the session's usual level is reported as a sag.
+const SAG = 0.92;
 // [label, colour, pattern]; the first match wins.
 const FIRMWARE_EVENTS = [
   ["Crash", "#ff4d6d", /Guru Meditation|panic'ed|HardFault|Fatal error|assert failed|Stack overflow/i],
   ["Boot", "#d69cff", /^rst:0x|^ESP-ROM:|Booting Zephyr|\*\*\* Booting|^\[Boot\]/],
   ["Brownout", "#ff4d6d", /brownout/i],
+  ["Wake", "#8089a6", /wake.?up|woke up|wakeup cause/i],
   ["Sleep", "#8089a6", /deep.?sleep|light.?sleep|entering sleep|going to sleep/i],
-  ["WiFi", "#5ddc8a", /got ip|sta ip:|connected with ip|wifi:connected/i],
-  ["MQTT", "#56d4dd", /mqtt.*(connected successfully|connected to|: connected)/i],
+  ["Got IP", "#5ddc8a", /got ip|sta ip:|connected with ip|wifi:connected/i],
+  ["WiFi", "#5ddc8a", /wifi.*connecting/i],
+  ["MQTT", "#56d4dd", /mqtt.*(publish|connected successfully|connected to|: connected)/i],
   ["BLE", "#4f8cff", /(ble|bt).*(connected|advertising start)/i],
 ];
+// The state a board is in from one event until the next one that changes it.
+const PHASE_OF = { "Boot": "Boot", "Boot lại": "Boot", "WiFi": "WiFi kết nối", "Got IP": "Idle",
+  "MQTT": "MQTT gửi", "Sleep": "Light sleep", "Wake": "Wake", "BLE": "BLE" };
+
+// The scripted minute behind the "Giả lập" source: samples, previous run and log.
+function demoRun() {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const phases = [[2.5, "boot"], [9, "wifi"], [22, "idle"], [28, "mqtt"], [40, "sleep"], [44, "wifi"], [60, "idle"]];
+  const base = { boot: 95, wifi: 120, idle: 38, mqtt: 90, sleep: 4 };
+  const phaseAt = (t) => phases.find(([end]) => t < end)[1];
+  const samples = (before) => Array.from({ length: 3000 }, (_, n) => {
+    const t = n / 50, phase = phaseAt(t), dip = !before && t > 43.2 && t < 43.45;
+    let i = base[phase] * (before ? 0.82 : 1) + rnd() * 7;
+    if (phase === "wifi" && rnd() < 0.03) i += 110 + rnd() * 60;
+    if (dip) i = 265 + rnd() * 20;
+    if (!before && t > 48 && t < 52) i += (t - 48) * 9;
+    return { t: t * 1000, v: 5.02 - i * 0.0009 - (dip ? 0.42 : 0) + rnd() * 0.008, i: i / 1000 };
+  });
+  const now = samples(false), before = samples(true);
+  const log = [[0, "ESP-ROM:esp32c3-api1"], [0.4, "I (400) boot: app start"], [2.6, "I (2600) wifi: connecting"],
+    [8.8, "I (8800) wifi: got ip 192.168.1.42"], [22, "I (22000) mqtt: publish 1.2 KB"],
+    [28, "I (28000) pm: entering light sleep"], [40, "I (40000) pm: wake up"],
+    [43.25, "E (43250) Brownout detector was triggered"], [44, "rst:0xf (BROWNOUT_RST)"],
+    [51.2, "E (7200) i2c: timeout addr 0x44"]];
+  for (let t = 0.7; t < 60; t += 0.9) {
+    const phase = phaseAt(t);
+    if (phase === "sleep" || (t > 43.2 && t < 44.6)) continue;
+    log.push([t, rnd() < 0.04 ? `W (${(t * 1000) | 0}) heap: low watermark ${(18 + rnd() * 6) | 0} KB`
+      : `I (${(t * 1000) | 0}) app: loop=${(rnd() * 900) | 0} heap=${(180 + rnd() * 40) | 0}KB`]);
+  }
+  return { samples: now, before, log: log.sort((a, b) => a[0] - b[0]) };
+}
 
 function scaled(match) {
   if (!match) return null;
@@ -28,56 +68,72 @@ function scaled(match) {
   return Number(match[2]) * (unit[0] === "m" ? 1e-3 : unit[0] === "u" ? 1e-6 : 1);
 }
 
-const timeText = (t, precise) => {
-  const date = new Date(t);
-  const text = date.toLocaleTimeString("vi-VN", { hour12: false });
-  return precise ? `${text}.${Math.floor(date.getMilliseconds() / 100)}` : text;
-};
+const milli = (amps) => (amps * 1000).toFixed(amps < 0.01 ? 2 : 1);
+
+// Average, extremes and charge of the samples between two times.
+function measure(samples, from, to) {
+  let n = 0, total = 0, peak = 0, low = Infinity, volts = Infinity, mAh = 0, previous = null;
+  for (const s of samples) {
+    if (s.t < from || s.t > to) continue;
+    n++; total += s.i;
+    peak = Math.max(peak, s.i); low = Math.min(low, s.i); volts = Math.min(volts, s.v);
+    if (previous) mAh += ((previous.i + s.i) / 2) * (Math.min(s.t - previous.t, 2000) / 3.6e6) * 1000;
+    previous = s;
+  }
+  return n ? { n, average: total / n, peak, low, volts, mAh } : null;
+}
 
 // `send` writes to the serial port, `isOpen` tells whether it is connected,
-// `jump` scrolls the log to a time (ms), `flip` swaps the split direction.
-function makePower(send, isOpen, jump, flip) {
+// `jump` scrolls the log to a time (ms), `print` puts a simulated line into it.
+function makePower(send, isOpen, jump, print) {
   const button = (textContent, title, onclick) => el("button", { textContent, title, onclick });
 
   // ---- state
-  let samples = [], events = [];
-  let start = 0, last = null, mAh = 0, Wh = 0, wantedV = null, unanswered = 0;
-  let paused = false, queued = false, timer = null;
+  let samples = [], events = [], previousRun = [];
+  // Times are shown as seconds since the first line or sample of the session.
+  let origin = 0, start = 0, runStart = 0, last = null, mAh = 0, Wh = 0, wantedV = null, unanswered = 0;
+  let paused = false, queued = false, timer = null, comparing = false, issueKey = "";
   // View: `frozen` is the right edge when not live, `zoom` the width in ms when not the preset.
   let frozen = null, zoom = null, cursor = null, hover = null, drag = null, selection = null, geometry = null;
+  let lastJump = 0;
 
   // ---- controls
   const canvas = el("canvas");
   const tip = el("div", { className: "pw-tip", hidden: true });
-  const chart = el("div", { className: "pw-chart", title: "Cuộn: zoom · Kéo: di chuyển · Shift + kéo: phóng một vùng · Nhấp đúp: trở lại" }, canvas, tip);
+  const chart = el("div", { className: "pw-chart", title: "Cuộn: zoom · Kéo: đo một đoạn · Shift + kéo: di chuyển · Nhấp đúp: xem trực tiếp" }, canvas, tip);
+  const overview = el("canvas", { className: "pw-mini", title: "Cả phiên · kéo để di chuyển khung đang xem" });
   const source = el("select", { title: "Nguồn số liệu" },
     el("option", { value: "log", textContent: "Từ log (V=.. I=..)" }),
     el("option", { value: "scpi", textContent: "Nguồn SCPI" }),
     el("option", { value: "demo", textContent: "Giả lập" }));
-  const span = el("select", { title: "Khoảng thời gian" },
-    ...[[10, "10 giây"], [30, "30 giây"], [60, "60 giây"], [300, "5 phút"], [1800, "30 phút"]]
-      .map(([value, textContent]) => el("option", { value, textContent })));
-  span.value = 60;
-  const live = button("▶ Trực tiếp", "Quay lại thời gian thực");
+  const presets = [[5, "5 s"], [15, "15 s"], [0, "Cả phiên"]].map(([seconds, text]) => {
+    const item = button(text, "Khoảng thời gian", () => choose(seconds));
+    item.dataset.span = seconds;
+    return item;
+  });
+  let spanSeconds = 0;
+  const compare = button("So với lần chạy trước", "Vẽ dòng điện của lần chạy trước (từ lần boot trước) làm đường xám", () => {
+    if (!previousRun.length) return notify("Chưa có lần chạy trước: cần một lần boot lại hoặc Xoá số liệu");
+    comparing = compare.classList.toggle("on");
+    schedule();
+  });
+  const live = button("▶ Chạy trực tiếp", "Quay lại thời gian thực");
   live.hidden = true;
   const pause = button("⏸", "Tạm dừng ghi số liệu");
   const number = (step) => el("input", { type: "number", min: 0, step, placeholder: "--" });
-  const setVolts = number(0.01), setAmps = number(0.001), limitAmps = number(0.001);
-
-  const output = () => el("b", { textContent: "--" });
-  const volts = output(), amps = output(), watts = output(), charge = output(), energy = output(), clock = output();
-  const card = (className, label, value, unit) => el("div", { className: "pw-card " + className },
-    el("small", { textContent: label }), el("span", {}, value, el("i", { textContent: unit })));
-  const ampCard = card("pw-a", "Dòng điện", amps, "A");
+  const setVolts = number(0.01), setAmps = number(0.001), limit = number(10);
+  limit.value = 180;
   const hint = el("div", { className: "pw-hint" });
-  const stats = el("div", { className: "pw-stats" });
+  const facts = el("div", { className: "pw-stats" });
+  const issues = el("div", { className: "pw-issues", hidden: true });
 
   const reset = () => {
-    samples = []; events = []; start = 0; last = null; mAh = 0; Wh = 0; wantedV = null; unanswered = 0;
-    frozen = null; zoom = null; cursor = null; live.hidden = true;
+    keepRun();
+    samples = []; events = []; origin = 0; start = 0; runStart = 0; last = null; mAh = 0; Wh = 0; wantedV = null; unanswered = 0;
+    frozen = null; zoom = null; cursor = null; selection = null; live.hidden = true;
     hint.textContent = "";
-    stats.textContent = "";
-    for (const item of [clock, charge, energy, watts, volts, amps]) item.textContent = "--";
+    facts.textContent = "";
+    showIssues([]);
     schedule();
   };
   const save = button("Lưu CSV", "Lưu số liệu ra file", () => {
@@ -88,27 +144,24 @@ function makePower(send, isOpen, jump, flip) {
   const field = (label, input, unit) => el("label", {}, label, input, unit);
   const menu = el("details", { className: "pw-menu" },
     el("summary", { textContent: "⋯", title: "Thêm" }),
-    el("div", {}, field("Set", setVolts, "V"), field("Set", setAmps, "A"), field("Limit", limitAmps, "A"),
-      save, button("Xoá số liệu", "Xoá số liệu và mốc", reset)));
+    el("div", {}, field("Set", setVolts, "V"), field("Set", setAmps, "A"), save, button("Xoá số liệu", "Xoá số liệu và mốc", reset)));
 
   const node = el("div", { className: "power", hidden: true },
-    el("div", { className: "pw-top" }, source, span,
-      button("−", "Thu nhỏ", () => scale(1.6)), button("+", "Phóng to", () => scale(1 / 1.6)),
-      pause, live, button("⇆", "Đổi bố cục: ngang / dọc", flip), menu),
-    el("div", { className: "pw-cards" }, card("pw-v", "Điện áp", volts, "V"), ampCard,
-      card("", "Công suất", watts, "W"), card("", "Điện lượng", charge, "mAh"),
-      card("", "Năng lượng", energy, "Wh"), card("", "Thời gian", clock, "")),
-    hint, chart, stats);
+    el("div", { className: "pw-top" }, ...presets, live, compare,
+      el("label", { className: "pw-limit" }, "Ngưỡng", limit, "mA"),
+      el("span", { className: "pw-keys", textContent: "Kéo: đo đoạn · Lăn: zoom · Nhấp đúp: xem hết" }), pause, source, menu),
+    facts, issues, hint, chart, el("div", { className: "pw-session" }, el("span", { textContent: "Phiên" }), overview));
 
   // ---- data
-  function add(volt, amp) {
+  function add(volt, amp, t = Date.now()) {
     if (paused) return;
     // Devices may report V and I on separate lines; keep the latest voltage.
     if (volt !== null) wantedV = volt;
     if (amp === null) return;
-    const t = Date.now();
+    runStart ||= t;
     const sample = { t, v: wantedV ?? 0, i: amp };
     start ||= t;
+    origin ||= t;
     if (last) {
       // Ignore long gaps so a disconnect does not add imaginary energy.
       const hours = Math.min(t - last.t, 2000) / 3.6e6;
@@ -121,22 +174,61 @@ function makePower(send, isOpen, jump, flip) {
     schedule();
   }
 
+  // Store the current run, with times relative to its boot, to compare the next one against.
+  function keepRun() {
+    const run = samples.filter((s) => s.t >= runStart);
+    if (run.length < 10 || run.at(-1).t - run[0].t < 2000) return;
+    previousRun = run.map((s) => ({ t: s.t - runStart, i: s.i }));
+  }
+
+  // Show the scripted minute at once, as if the board had just run it.
+  function playDemo() {
+    const run = demoRun(), first = Date.now() - 60000;
+    origin = first;
+    for (const [t, text] of run.log) print(text, first + t * 1000);
+    samples = run.samples.map((p) => ({ t: first + p.t, v: p.v, i: p.i }));
+    previousRun = run.before.map((p) => ({ t: p.t, i: p.i }));
+    start = runStart = first;
+    last = samples.at(-1);
+    mAh = measure(samples, first, last.t).mAh;
+    freeze(last.t);
+  }
+
   function note(text, level, t) {
     let found = FIRMWARE_EVENTS.find(([, , pattern]) => pattern.test(text));
-    if (!found && level === "error") found = ["Lỗi", "#fb7185"];
+    const state = !found && level !== "error" && text.match(/\b(?:mode|state|phase)\s*[=:]\s*([A-Za-z][\w-]*)/i)?.[1];
+    if (state) found = [state, "#8089a6", null, true];
+    if (!found && level === "error") {
+      const tag = text.match(/^E \(\d+\) ([\w-]+):/)?.[1];
+      found = [tag ? "Lỗi " + tag.toUpperCase() : "Lỗi", "#fb7185"];
+    }
     if (!found) return;
-    const [label, colour] = found;
+    let [label, colour, , isState] = found;
+    if (label === "Boot" && events.some((e) => e.label.startsWith("Boot") && t - e.t >= MERGE_MS)) label = "Boot lại";
+    else if (label === "Boot" && events.some((e) => e.label === "Boot lại" && t - e.t < MERGE_MS)) return;
     const previous = events.findLast((event) => event.label === label);
     if (previous && Math.abs(t - previous.t) < MERGE_MS) return;
-    events.push({ t, label, colour });
+    if (label.startsWith("Boot")) { keepRun(); runStart = t; }
+    events.push({ t, label, colour, phase: isState ? label : PHASE_OF[label], bad: level === "error" || level === "crash" || label === "Brownout" || label === "Crash" || label.startsWith("Lỗi") });
     if (events.length > MAX_EVENTS) events.shift();
     schedule();
   }
 
   // ---- view
-  const viewSpan = () => zoom ?? Number(span.value) * 1000;
+  const nowEdge = () => frozen ?? Date.now();
+  const seconds = (t, digits) => `${Math.max((t - (origin || t)) / 1000, 0).toFixed(digits)}s`;
+  const viewSpan = () => zoom ?? (spanSeconds ? spanSeconds * 1000 : Math.max(nowEdge() - (origin || Date.now()), 60000));
   const freeze = (end) => { frozen = Math.min(end, Date.now()); live.hidden = false; };
-  const resume = () => { frozen = null; cursor = null; live.hidden = true; schedule(); };
+  const resume = () => { frozen = null; cursor = null; selection = null; live.hidden = true; schedule(); };
+  const threshold = () => (limit.value === "" ? null : Number(limit.value) / 1000);
+
+  function choose(seconds) {
+    spanSeconds = seconds;
+    zoom = null;
+    if (!seconds) resume();
+    presets.forEach((p) => p.classList.toggle("on", Number(p.dataset.span) === seconds));
+    schedule();
+  }
 
   // Zoom by a factor, keeping the time `at` in place when the view is frozen.
   function scale(factor, at) {
@@ -147,6 +239,7 @@ function makePower(send, isOpen, jump, flip) {
       freeze(pivot + (frozen - pivot) * (next / width));
     }
     zoom = next;
+    presets.forEach((p) => p.classList.remove("on"));
     schedule();
   }
 
@@ -154,7 +247,8 @@ function makePower(send, isOpen, jump, flip) {
   function show(t) {
     cursor = t;
     const width = viewSpan();
-    const end = frozen ?? Date.now();
+    const end = nowEdge();
+    zoom = width;
     freeze(t >= end - width && t <= end ? end : t + width / 2);
     schedule();
   }
@@ -165,121 +259,271 @@ function makePower(send, isOpen, jump, flip) {
     requestAnimationFrame(draw);
   }
 
-  function readouts() {
-    const now = samples.at(-1);
-    if (!now) return;
-    const seconds = Math.floor((now.t - start) / 1000);
-    clock.textContent = [seconds / 3600, (seconds / 60) % 60, seconds % 60]
-      .map((n) => String(Math.floor(n)).padStart(2, "0")).join(":");
-    charge.textContent = mAh.toFixed(2);
-    energy.textContent = Wh.toFixed(4);
-    watts.textContent = (now.v * now.i).toFixed(3);
-    volts.textContent = now.v.toFixed(2);
-    amps.textContent = now.i.toFixed(3);
-    ampCard.classList.toggle("over", limitAmps.value !== "" && now.i > Number(limitAmps.value));
+  // Things worth looking at, oldest first.
+  function findIssues() {
+    const found = events.filter((e) => e.bad).map((e) => ({ t: e.t, title: `✕ ${e.label} (từ log)` }));
+    const max = threshold();
+    const volts = samples.map((s) => s.v).filter((v) => v > 0).sort((a, b) => a - b);
+    const floor = volts.length ? volts[Math.floor(volts.length / 2)] * SAG : 0;
+    let over = null, sag = null;
+    for (const s of samples) {
+      if (max !== null && s.i > max) {
+        if (over && s.t - over.end <= 1000) {
+          if (s.t - over.end > 100) over.count++;
+        } else found.push((over = { t: s.t, count: 1 }));
+        over.end = s.t;
+        over.title = `▲ Dòng vượt ${limit.value} mA` + (over.count > 1 ? ` (${over.count} lần)` : "");
+      }
+      if (s.v > 0 && s.v < floor) {
+        if (!sag || s.t - sag.end > MERGE_MS) found.push((sag = { t: s.t, title: `⚠ Sụt áp dưới ${floor.toFixed(1)} V` }));
+        sag.end = s.t;
+      }
+    }
+    return found.sort((a, b) => a.t - b.t).slice(-40);
+  }
+
+  function showIssues(found) {
+    const key = "n" + found.map((f) => f.t + f.title).join();
+    if (key === issueKey) return;
+    issueKey = key;
+    issues.hidden = false;
+    issues.replaceChildren(el("span", { textContent: `Bất thường ${found.length}` }),
+      ...found.map((f) => el("button", {
+        onclick: () => { zoom = Math.min(viewSpan(), 5000); presets.forEach((p) => p.classList.remove("on")); cursor = f.t; freeze(f.t + zoom / 2); schedule(); jump(f.t); },
+      }, f.title, el("small", { textContent: seconds(f.t, 2).replace("s", " s") }))));
+  }
+
+  function summary(begin, end) {
+    const range = selection ?? [begin, end];
+    const m = measure(samples, ...range);
+    if (!m) {
+      return facts.replaceChildren(...["Đang xem", "Trung bình", "Đỉnh", "Thấp nhất", "Áp thấp nhất", "Điện lượng"]
+        .map((label) => el("span", {}, label, el("b", { textContent: "—" }))));
+    }
+    const other = comparing ? measure(previousRun.map((s) => ({ t: s.t + runStart, i: s.i, v: 0 })), ...range) : null;
+    const fact = (label, value, unit, delta) => el("span", {}, label, el("b", { textContent: value }), unit,
+      ...(delta === undefined ? [] : [el("small", { textContent: ` ${delta >= 0 ? "+" : ""}${delta.toFixed(1)}` })]));
+    facts.replaceChildren(
+      fact(selection ? "Đoạn đo" : "Đang xem", ((range[1] - range[0]) / 1000).toFixed(2), "s"),
+      fact("Trung bình", milli(m.average), "mA", other ? (m.average - other.average) * 1000 : undefined),
+      fact("Đỉnh", milli(m.peak), "mA", other ? (m.peak - other.peak) * 1000 : undefined),
+      fact("Thấp nhất", milli(m.low), "mA"), fact("Áp thấp nhất", m.volts.toFixed(2), "V"),
+      fact("Điện lượng", m.mAh.toFixed(3), "mAh"),
+      ...(selection ? [
+        button("Phóng vào đoạn", "Phóng to đoạn đang đo", () => {
+          zoom = Math.max(selection[1] - selection[0], 1000);
+          presets.forEach((p) => p.classList.remove("on"));
+          freeze((selection[0] + selection[1]) / 2 + zoom / 2);
+          selection = null;
+          schedule();
+        }),
+        button("✕ bỏ đoạn đo", "Bỏ đoạn đang đo", () => { selection = null; schedule(); }),
+      ] : []));
+  }
+
+  // Lines keep the lowest and highest value of each pixel, so short spikes survive zooming out.
+  function trace(ctx, list, x, y, key, step) {
+    ctx.beginPath();
+    let column = null, low = 0, high = 0, first = true;
+    const flush = () => {
+      if (column === null) return;
+      const px = column * step;
+      first ? ctx.moveTo(px, y(low)) : ctx.lineTo(px, y(low));
+      if (high !== low) ctx.lineTo(px, y(high));
+      first = false;
+    };
+    for (const s of list) {
+      const next = Math.round(x(s.t) / step);
+      if (next !== column) { flush(); column = next; low = high = s[key]; }
+      else { low = Math.min(low, s[key]); high = Math.max(high, s[key]); }
+    }
+    flush();
+    ctx.stroke();
+  }
+
+  function fit(target) {
+    const ratio = devicePixelRatio;
+    target.width = target.clientWidth * ratio;
+    target.height = target.clientHeight * ratio;
+    const ctx = target.getContext("2d");
+    ctx.scale(ratio, ratio);
+    return ctx;
+  }
+
+  function drawOverview(begin, end, found) {
+    if (!overview.clientWidth) return;
+    const ctx = fit(overview);
+    const width = overview.clientWidth, height = overview.clientHeight;
+    const first = origin || samples[0]?.t;
+    if (!first || !samples.length) return;
+    const total = Math.max((frozen === null ? Date.now() : samples.at(-1).t) - first, 1000);
+    const max = samples.reduce((a, s) => Math.max(a, s.i), 0.001);
+    const x = (t) => ((t - first) / total) * width;
+    ctx.strokeStyle = AMP_COLOUR;
+    ctx.lineWidth = 1.3;
+    trace(ctx, samples, x, (v) => height - 3 - (v / max) * (height - 6), "i", 1);
+    ctx.fillStyle = "#f4707f";
+    for (const f of found) ctx.fillRect(x(f.t) - 1, 0, 2, 6);
+    const left = Math.max(x(begin), 0);
+    ctx.fillStyle = "#6e8bff2b";
+    ctx.strokeStyle = "#6e8bff";
+    ctx.fillRect(left, 0, Math.min(x(end), width) - left, height);
+    ctx.strokeRect(left + 0.5, 0.5, Math.min(x(end), width) - left - 1, height - 1);
+    overview.map = { first, total, width };
+  }
+
+  // A round axis maximum that splits into four readable steps.
+  function axisTop(value) {
+    if (value > 50) return Math.ceil(value / 50) * 50;
+    const unit = 10 ** Math.floor(Math.log10(value));
+    return [1, 2, 4, 6, 8, 10].map((n) => n * unit).find((n) => n >= value);
   }
 
   function draw() {
     queued = false;
     if (node.hidden) return;
-    readouts();
-    if (!canvas.clientWidth || !canvas.clientHeight) return;
-    const ratio = devicePixelRatio;
-    const width = (canvas.width = canvas.clientWidth * ratio);
-    const height = (canvas.height = canvas.clientHeight * ratio);
-    const ctx = canvas.getContext("2d");
-    const left = 40 * ratio, right = 46 * ratio, top = 8 * ratio, bottom = 16 * ratio;
-    const w = width - left - right, h = height - top - bottom;
     const range = viewSpan();
-    const end = frozen ?? Date.now();
+    // A young session fills the window from the left instead of showing time before it began.
+    const end = frozen === null && origin ? Math.max(nowEdge(), origin + range) : nowEdge();
     const begin = end - range;
+    const found = findIssues();
+    summary(begin, end);
+    showIssues(found);
+    drawOverview(begin, end, found);
+    if (!canvas.clientWidth || !canvas.clientHeight) return;
+    const ctx = fit(canvas);
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    const left = 44, right = 8, top = 36, w = width - left - right;
+    const voltHeight = Math.max(44, height * 0.22);
+    const current = { y: top, h: Math.max(height - top - voltHeight - 34, 20) };
+    const voltage = { y: current.y + current.h + 16, h: voltHeight };
+    const floorY = voltage.y + voltage.h;
     const shown = samples.filter((s) => s.t >= begin && s.t <= end);
-    geometry = { left: left / ratio, width: w / ratio, end, range };
-    const ceiling = (values, floor) => values.reduce((a, b) => Math.max(a, b), floor) * 1.15;
-    const maxV = ceiling(shown.map((s) => s.v).concat(Number(setVolts.value) || 0), 1);
-    const maxI = ceiling(shown.map((s) => s.i).concat(Number(limitAmps.value) || 0), 0.01);
+    geometry = { left, width: w, end, range };
     const x = (t) => left + ((t - begin) / range) * w;
-    const vertical = (t, colour, dash = []) => {
+    const max = threshold();
+    const ghost = comparing ? previousRun.map((s) => ({ t: s.t + runStart, i: s.i })).filter((s) => s.t >= begin && s.t <= end) : [];
+    const highest = (list, key, floor) => list.reduce((a, s) => Math.max(a, s[key]), floor);
+    const maxI = axisTop(Math.max(highest(shown, "i", 0.001), highest(ghost, "i", 0), max ?? 0) * 1000) / 1000;
+    const lowV = shown.reduce((a, s) => Math.min(a, s.v), Infinity);
+    const highV = Math.max(highest(shown, "v", 0), Number(setVolts.value) || 0);
+    const minV = shown.length ? Math.max(Math.floor((lowV - 0.03) * 10) / 10, 0) : 4.5;
+    const topV = shown.length ? highV + 0.08 : 5.1;
+    const yI = (v) => current.y + current.h - (Math.max(v, 0) / maxI) * current.h;
+    const yV = (v) => voltage.y + voltage.h - ((v - minV) / (topV - minV)) * voltage.h;
+
+    ctx.font = "11px ui-monospace, Menlo, monospace";
+    ctx.textBaseline = "middle";
+    const rule = (x1, y1, x2, y2, colour, dash = []) => {
       ctx.strokeStyle = colour;
-      ctx.setLineDash(dash.map((d) => d * ratio));
-      ctx.beginPath(); ctx.moveTo(x(t), top); ctx.lineTo(x(t), top + h); ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.setLineDash(dash);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
       ctx.setLineDash([]);
     };
+    const write = (text, px, py, colour = "#848b9e", align = "left") => {
+      ctx.textAlign = align;
+      ctx.fillStyle = colour;
+      ctx.fillText(text, px, py);
+    };
 
-    ctx.font = `${10 * ratio}px ui-monospace, monospace`;
-    ctx.lineWidth = ratio;
-    const columns = w / ratio < 420 ? 3 : 5;
-    for (let n = 0; n <= 5; n++) {
-      const y = top + (h * n) / 5;
-      ctx.strokeStyle = "#232c48";
-      ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(left + w, y); ctx.stroke();
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#ffd84d";
-      ctx.fillText((maxV * (1 - n / 5)).toFixed(1), left - 4 * ratio, y + 3 * ratio);
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#4fb4ff";
-      ctx.fillText((maxI * (1 - n / 5)).toFixed(3), left + w + 4 * ratio, y + 3 * ratio);
-    }
-    for (let n = 0; n <= columns; n++) {
-      const t = begin + (range * n) / columns;
-      vertical(t, "#232c48");
-      ctx.textAlign = n === 0 ? "left" : n === columns ? "right" : "center";
-      ctx.fillStyle = "#7d8597";
-      ctx.fillText(timeText(t, range < 20000), x(t), height - 4 * ratio);
+    // state strip
+    const changes = events.filter((e) => e.phase);
+    // Until the log names a state, the board is simply running.
+    if (samples.length && (!changes.length || changes[0].t - origin > 500)) changes.unshift({ t: origin, phase: "Đang chạy" });
+    for (const [n, event] of changes.entries()) {
+      const next = changes[n + 1]?.t ?? (samples.at(-1)?.t ?? end);
+      if (next < begin || event.t > end) continue;
+      const name = event.phase;
+      const from = Math.max(x(event.t), left), to = Math.min(x(next), left + w);
+      if (to - from < 2) continue;
+      ctx.fillStyle = name === "Light sleep" ? "#1a2233" : "#1a1e28";
+      ctx.fillRect(from + 1, 0, to - from - 2, 15);
+      if (ctx.measureText(name).width < to - from - 8) write(name, from + 5, 8, "#aab1c5");
     }
 
-    let labelEnd = 0;
-    ctx.textAlign = "left";
+    // grid
+    for (let n = 0; n <= 4; n++) {
+      const value = (maxI * n) / 4;
+      rule(left, yI(value), left + w, yI(value), "#1c212c");
+      write(String(+(value * 1000).toFixed(1)), 4, yI(value));
+    }
+    const voltStep = topV - minV < 0.45 ? 0.1 : topV - minV < 2 ? 0.5 : 1;
+    for (let v = Math.ceil(minV / voltStep) * voltStep; v <= topV; v += voltStep) {
+      rule(left, yV(v), left + w, yV(v), "#1c212c");
+      write(v.toFixed(1), 4, yV(v));
+    }
+    write("Dòng (mA)", left + 4, current.y + 7, "#e5e8f0");
+    write("Áp (V)", left + 4, voltage.y + 7, "#e5e8f0");
+
+    // time axis, on round seconds
+    const span = range / 1000;
+    const step = span > 1200 ? 300 : span > 300 ? 60 : span > 90 ? 20 : span > 30 ? 10 : span > 10 ? 5 : span > 4 ? 1 : 0.5;
+    const zero = origin || begin;
+    for (let t = Math.ceil((begin - zero) / 1000 / step) * step; zero + t * 1000 <= end; t += step) {
+      write(t.toFixed(step < 1 ? 1 : 0) + "s", Math.min(Math.max(x(zero + t * 1000), left + 10), left + w - 14), height - 8, "#848b9e", "center");
+    }
+
+    if (selection) {
+      ctx.fillStyle = "#6e8bff1f";
+      ctx.fillRect(x(selection[0]), current.y, x(selection[1]) - x(selection[0]), floorY - current.y);
+      for (const t of selection) rule(x(t), current.y, x(t), floorY, "#6e8bff");
+    }
+    if (max !== null) {
+      rule(left, yI(max), left + w, yI(max), "#f4707f99", [4, 4]);
+      write("ngưỡng", left + w - 2, yI(max) - 8, "#f4707f", "right");
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, current.y, w, current.h);
+    ctx.clip();
+    ctx.lineWidth = 1.6;
+    if (ghost.length) { ctx.strokeStyle = "#8b93a7bf"; trace(ctx, ghost, x, yI, "i", 1); ctx.lineWidth = 1.6; }
+    ctx.strokeStyle = AMP_COLOUR;
+    trace(ctx, shown, x, yI, "i", 1);
+    if (max !== null) {
+      ctx.fillStyle = "#f4707f";
+      for (const s of shown) if (s.i > max) ctx.fillRect(x(s.t) - 1, yI(s.i) - 2, 3, 3);
+    }
+    ctx.restore();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = VOLT_COLOUR;
+    trace(ctx, shown, x, yV, "v", 1);
+
+    // event markers, in two rows of boxed labels
+    const used = [-99, -99];
     for (const event of events) {
       if (event.t < begin || event.t > end) continue;
-      vertical(event.t, event.colour);
-      ctx.fillStyle = event.colour;
-      // Skip a label that would cover the previous one.
-      if (x(event.t) >= labelEnd) {
-        ctx.fillText(event.label, x(event.t) + 3 * ratio, top + 10 * ratio);
-        labelEnd = x(event.t) + ctx.measureText(event.label).width + 8 * ratio;
+      const px = x(event.t);
+      rule(px, 18, px, floorY, event.bad ? "#f4707fe6" : "#4a516599");
+      ctx.font = "9.5px ui-monospace, Menlo, monospace";
+      const box = ctx.measureText(event.label).width + 8;
+      const row = used[0] <= px ? 0 : used[1] <= px ? 1 : -1;
+      if (row >= 0) {
+        used[row] = px + box + 2;
+        ctx.fillStyle = event.bad ? "#5a2430" : "#262c3a";
+        ctx.fillRect(px, 18 + row * 9, box, 10);
+        write(event.label, px + 4, 23.5 + row * 9, event.bad ? "#ffd5da" : "#cfd4e2");
       }
+      ctx.font = "11px ui-monospace, Menlo, monospace";
     }
 
-    const line = (key, max, colour) => {
-      ctx.strokeStyle = colour;
-      ctx.lineWidth = 1.5 * ratio;
-      ctx.beginPath();
-      shown.forEach((s, n) => {
-        const y = top + h - (Math.max(s[key], 0) / max) * h;
-        n ? ctx.lineTo(x(s.t), y) : ctx.moveTo(x(s.t), y);
-      });
-      ctx.stroke();
-      ctx.lineWidth = ratio;
-    };
-    line("v", maxV, "#ffd84d");
-    line("i", maxI, "#4fb4ff");
-    if (limitAmps.value !== "") {
-      const y = top + h - (Number(limitAmps.value) / maxI) * h;
-      ctx.strokeStyle = "#fb7185";
-      ctx.setLineDash([5 * ratio, 4 * ratio]);
-      ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(left + w, y); ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    if (cursor !== null && cursor >= begin && cursor <= end) vertical(cursor, "#ffffff");
+    if (cursor !== null && cursor >= begin && cursor <= end) rule(x(cursor), current.y, x(cursor), floorY, "#ffffff");
     // The view can scroll away from a resting pointer; drop the stale tooltip.
     if (hover !== null && (hover < begin || hover > end)) { hover = null; tip.hidden = true; }
-    if (hover !== null) vertical(hover, "#8089a6", [3, 3]);
-    if (selection) {
-      ctx.fillStyle = "#7c6cff40";
-      ctx.fillRect(x(selection[0]), top, x(selection[1]) - x(selection[0]), h);
+    if (hover !== null && shown.length) {
+      rule(x(hover), current.y, x(hover), floorY, "#e5e8f055");
+      let near = shown[0];
+      for (const s of shown) if (Math.abs(s.t - hover) < Math.abs(near.t - hover)) near = s;
+      for (const [y, colour] of [[yI(near.i), AMP_COLOUR], [yV(near.v), VOLT_COLOUR]]) {
+        ctx.fillStyle = colour;
+        ctx.strokeStyle = "#0a0c10";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x(hover), y, 4, 0, 7); ctx.fill(); ctx.stroke();
+      }
     }
-
-    if (shown.length) {
-      let low = Infinity, high = -Infinity, total = 0;
-      for (const s of shown) { low = Math.min(low, s.i); high = Math.max(high, s.i); total += s.i; }
-      stats.textContent = `Đang xem ${(range / 1000).toFixed(range < 20000 ? 1 : 0)}s · I min ${low.toFixed(3)} · tb ${(total / shown.length).toFixed(3)} · max ${high.toFixed(3)} A`;
-    } else {
-      stats.textContent = "";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#7d8597";
-      ctx.fillText("Chưa có số liệu dòng điện", left + w / 2, top + h / 2);
-    }
+    if (!shown.length) write("Chưa có số liệu dòng điện", left + w / 2, current.y + current.h / 2, "#848b9e", "center");
   }
 
   // ---- pointer
@@ -298,14 +542,16 @@ function makePower(send, isOpen, jump, flip) {
     let near = null;
     for (const s of samples) if (!near || Math.abs(s.t - t) < Math.abs(near.t - t)) near = s;
     if (near && Math.abs(near.t - t) > Math.max(1000, geometry.range / 20)) near = null;
-    const lines = [timeText(t, true)];
-    if (near) lines.push(`${near.v.toFixed(2)} V`, `${near.i.toFixed(3)} A`, `${(near.v * near.i).toFixed(3)} W`);
+    const lines = [seconds(t, 2)];
+    if (near) lines.push(`${near.v.toFixed(2)} V`, `${milli(near.i)} mA`, `${(near.v * near.i).toFixed(3)} W`);
     const event = eventAt(t);
     if (event) lines.push(event.label);
     tip.textContent = lines.join("\n");
     tip.hidden = false;
     tip.style.left = `${e.offsetX + 130 > canvas.clientWidth ? e.offsetX - 105 : e.offsetX + 14}px`;
     tip.style.top = `${Math.max(Math.min(e.offsetY + 10, canvas.clientHeight - 90), 0)}px`;
+    // While the view holds still, the log follows the pointer.
+    if (frozen !== null && Date.now() - lastJump > 80) { lastJump = Date.now(); jump(t); }
     schedule();
   }
 
@@ -313,6 +559,7 @@ function makePower(send, isOpen, jump, flip) {
     if (!geometry) return;
     e.preventDefault();
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      zoom = geometry.range;
       freeze(geometry.end + (e.deltaX / geometry.width) * geometry.range);
       schedule();
     } else scale(Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.002)), timeAt(e.offsetX));
@@ -320,7 +567,7 @@ function makePower(send, isOpen, jump, flip) {
   canvas.onpointerdown = (e) => {
     if (!geometry || e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
-    drag = { x: e.offsetX, t: timeAt(e.offsetX), end: geometry.end, select: e.shiftKey, moved: false };
+    drag = { x: e.offsetX, t: timeAt(e.offsetX), end: geometry.end, pan: e.shiftKey, moved: false };
   };
   canvas.onpointermove = (e) => {
     if (!geometry) return;
@@ -329,45 +576,53 @@ function makePower(send, isOpen, jump, flip) {
     if (!drag.moved) return;
     tip.hidden = true;
     hover = null;
-    if (drag.select) selection = [drag.t, timeAt(e.offsetX)].sort((a, b) => a - b);
-    else freeze(drag.end - ((e.offsetX - drag.x) / geometry.width) * geometry.range);
+    // Freeze first, so the samples under the pointer do not slide while dragging.
+    zoom = geometry.range;
+    if (drag.pan) freeze(drag.end - ((e.offsetX - drag.x) / geometry.width) * geometry.range);
+    else {
+      freeze(drag.end);
+      selection = [drag.t, timeAt(e.offsetX)].sort((a, b) => a - b);
+    }
     schedule();
   };
   canvas.onpointerup = (e) => {
     if (!drag) return;
     const { moved } = drag;
     drag = null;
-    if (selection) {
-      zoom = Math.max(selection[1] - selection[0], 1000);
-      freeze((selection[0] + selection[1]) / 2 + zoom / 2);
-      selection = null;
-      return schedule();
-    }
     if (moved) return;
     // A plain click: snap to a marker and show that moment in the log.
+    selection = null;
     const at = timeAt(e.offsetX);
     const t = eventAt(at)?.t ?? at;
     show(t);
     jump(t);
   };
   canvas.onpointerleave = () => { hover = null; tip.hidden = true; schedule(); };
-  canvas.ondblclick = () => { zoom = null; resume(); };
+  canvas.ondblclick = () => choose(spanSeconds);
 
-  live.onclick = resume;
+  // Drag on the overview to move the window through the whole session.
+  const seek = (e) => {
+    if (!overview.map) return;
+    const { first, total, width } = overview.map;
+    zoom = viewSpan();
+    freeze(first + (e.offsetX / width) * total + zoom / 2);
+    presets.forEach((p) => p.classList.remove("on"));
+    schedule();
+  };
+  overview.onpointerdown = (e) => { overview.setPointerCapture(e.pointerId); seek(e); };
+  overview.onpointermove = (e) => { if (e.buttons & 1) seek(e); };
+
+  live.onclick = () => { resume(); if (!zoom) return; zoom = null; choose(spanSeconds); };
   pause.onclick = () => { paused = pause.classList.toggle("on"); last = null; };
-  span.onchange = () => { zoom = null; schedule(); };
-  source.onchange = reset;
-  setVolts.oninput = limitAmps.oninput = schedule;
+  source.onchange = () => { reset(); if (source.value === "demo") playDemo(); };
+  setVolts.oninput = limit.oninput = schedule;
+  choose(0);
   new ResizeObserver(() => schedule()).observe(chart);
 
   function tick() {
     // Stop when the pane is closed or the view is hidden.
     if (!node.isConnected || node.hidden) { clearInterval(timer); timer = null; return; }
-    if (source.value === "demo") {
-      const t = Date.now() / 1000;
-      const spike = Math.random() < 0.06 ? 0.12 + Math.random() * 0.1 : 0;
-      add(4.97 + Math.random() * 0.02, 0.066 + 0.006 * Math.sin(t) + Math.random() * 0.008 + spike);
-    } else if (source.value === "scpi" && !paused) {
+    if (source.value === "scpi" && !paused) {
       if (!isOpen()) hint.textContent = "Chưa kết nối cổng của nguồn.";
       else if (unanswered < MAX_UNANSWERED) {
         unanswered++;
@@ -383,6 +638,7 @@ function makePower(send, isOpen, jump, flip) {
   return {
     node,
     clear: reset,
+    relative: (t) => ((t - (origin || t)) / 1000).toFixed(2),
     mark: show,
     toggle(visible) {
       node.hidden = !visible;
@@ -391,6 +647,7 @@ function makePower(send, isOpen, jump, flip) {
     },
     // Returns true when the line was only a reply to our own query.
     feed(text, level, t = Date.now()) {
+      origin ||= t;
       // Events are kept even while the view is closed, so opening it shows the past.
       if (!SCPI_REPLY.test(text)) note(text, level, t);
       if (node.hidden || source.value === "demo") return false;
@@ -398,13 +655,13 @@ function makePower(send, isOpen, jump, flip) {
         const reply = text.match(SCPI_REPLY);
         if (reply) {
           unanswered = 0;
-          add(Number(reply[1]), Number(reply[2]));
+          add(Number(reply[1]), Number(reply[2]), t);
         }
         return reply !== null;
       }
       const volt = scaled(text.match(VOLT_RE)), amp = scaled(text.match(AMP_RE));
-      if (volt !== null || amp !== null) add(volt, amp);
-      return false;
+      if (volt !== null || amp !== null) add(volt, amp, t);
+      return READING_ONLY.test(text);
     },
   };
 }

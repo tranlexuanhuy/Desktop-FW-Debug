@@ -329,7 +329,8 @@ impl App {
         let chip = chips::get(text(body, "chip"))?;
         let parts: Vec<Part> = parse(&body["parts"])?;
         let (filename, output) = chips::export_layout(chip, &parts);
-        Ok(json!({"errors": chips::validate_layout(chip, &parts), "filename": filename, "text": output}))
+        let flash = body["flash"].as_u64().unwrap_or(chip.flash);
+        Ok(json!({"errors": chips::validate_layout_sized(chip, flash, &parts), "filename": filename, "text": output}))
     }
 
     fn open_project(&self, body: &Value) -> Result<Value> {

@@ -263,21 +263,27 @@
 <section id="partition" class="tab column">
   <div class="toolbar">
     <label>Chip <select id="p-chip"></select></label>
+    <label id="p-flash-box">Flash <select id="p-flash"></select></label>
     <label>Mẫu <select id="p-template"></select></label>
     <button id="p-add">+ Phân vùng</button>
+    <button id="p-fill" title="Cho phân vùng cuối chiếm hết chỗ trống">⇥ Lấp chỗ trống</button>
+    <span class="spacer"></span>
+    <button id="p-download" class="primary">Lưu file</button>
   </div>
+  <div id="p-usage"></div>
   <div id="p-map"></div>
+  <div id="p-ruler"></div>
   <div class="split">
     <div class="card grow scroll">
+      <div id="p-errors"></div>
       <table>
-        <thead><tr><th>Tên</th><th>Type</th><th>SubType</th><th>Offset</th><th>Size (64K, 1M, 0x1000)</th><th>KB</th><th></th></tr></thead>
+        <thead><tr><th></th><th>Tên</th><th>Loại</th><th>SubType</th><th>Offset</th><th>Size</th><th class="num">Dung lượng</th><th></th></tr></thead>
         <tbody id="p-rows"></tbody>
       </table>
-      <div id="p-errors"></div>
     </div>
     <div class="card output">
-      <div class="row between"><span id="p-filename" class="badge"></span><button id="p-download" class="primary">Lưu file</button></div>
-      <pre id="p-output" class="preview"></pre>
+      <div class="row between"><h3 id="p-filename"></h3><button id="p-copy">Chép</button></div>
+      <pre id="p-output"></pre>
     </div>
   </div>
 </section>
@@ -343,5 +349,6 @@
 <script src="/features.js"></script>
 <script src="/tools.js"></script>
 <script src="/linux.js"></script>
+<script src="/layout.js"></script>
 </body>
 </html>

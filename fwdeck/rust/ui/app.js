@@ -188,7 +188,7 @@ function buildPane(pane) {
   const log = el("div", { className: "log" });
   const bar = el("div", { className: "pane-bar" });
   const root = el("div", { className: "pane" }, bar);
-  const view = { root, log, filter: "", errorsOnly: false, paused: false, held: [], isOpen: false };
+  const view = { root, log, filter: "", errorsOnly: false, paused: false, follow: true, held: [], isOpen: false };
   const button = (label, title, onclick) => el("button", { textContent: label, title, onclick });
 
   const applyFilter = (row) => {
@@ -204,7 +204,14 @@ function buildPane(pane) {
     if (event.kind === "line" && view.power?.feed(row.dataset.plain, row.dataset.level, Number(row.dataset.time))) return;
     applyFilter(row);
     if (view.paused) { view.held.push(row); if (view.held.length > MAX_LINES) view.held.shift(); }
-    else append(log, row);
+    else if (view.follow) append(log, row);
+    else {
+      log.append(row);
+      while (log.childElementCount > MAX_LINES) log.firstChild.remove();
+    }
+    const stamp = view.power && row.querySelector(".time");
+    if (stamp) stamp.dataset.rel = view.power.relative(Number(row.dataset.time));
+    view.count?.();
     if (event.kind === "line") view.plot?.feed(row.dataset.plain);
     const tip = TIPS.find(([pattern]) => pattern.test(row.dataset.plain));
     if (tip) showTip(tip[1]);
@@ -241,7 +248,7 @@ function buildPane(pane) {
       (data) => api("/api/serial/send", { port: pane.port, data }).catch(() => {}),
       () => view.isOpen,
       (time) => jumpTo(log, time),
-      () => view.flip());
+      (text, time) => view.add({ kind: "line", text, time: time / 1000 }));
     log.onclick = (e) => {
       const row = e.target.closest("[data-time]");
       // A text selection is a copy, not a jump.
@@ -313,10 +320,11 @@ function buildPane(pane) {
   }
 
   const filter = el("input", { placeholder: "lọc (regex)", size: 10, className: "push" });
-  filter.oninput = () => { view.filter = filter.value; $$(":scope > div", log).forEach(applyFilter); };
+  filter.oninput = () => { view.filter = filter.value; $$(":scope > div", log).forEach(applyFilter); view.count?.(); };
   const errors = button("Lỗi", "Chỉ hiện error / warning", () => {
     view.errorsOnly = errors.classList.toggle("on");
     $$(":scope > div", log).forEach(applyFilter);
+    view.count?.();
   });
   const pause = button("⏸", "Tạm dừng cuộn log", () => {
     view.paused = pause.classList.toggle("on");
@@ -327,8 +335,21 @@ function buildPane(pane) {
       view.plot.node.hidden = !toggle.classList.toggle("on");
       view.plot.draw();
     });
-    const supply = button("⚡", "Đồ thị nguồn: điện áp / dòng điện", () =>
-      view.power.toggle(supply.classList.toggle("on")));
+    const supply = button("⚡", "Đồ thị nguồn: điện áp / dòng điện", () => {
+      const on = supply.classList.toggle("on");
+      view.power.toggle(on);
+      // With the chart open, filtering and scrolling belong to the log under it.
+      root.classList.toggle("chart-on", on);
+      if (on) {
+        if (view.paused) pause.click();
+        view.dockTools.append(filter, errors);
+        view.setFollow(true);
+      } else {
+        view.follow = true;
+        bar.insertBefore(filter, toggle);
+        bar.insertBefore(errors, pause);
+      }
+    });
     bar.append(filter, toggle, supply, errors, pause);
   } else bar.append(filter, errors, pause);
   bar.append(
@@ -352,7 +373,6 @@ function buildPane(pane) {
   root.append(tipBox);
   if (view.plot) {
     const body = makeSplitView(view, log);
-    body.append(view.screen.node);
     root.append(view.plot.node, body);
   } else root.append(log);
   if (pane.type === "serial") {
@@ -425,12 +445,39 @@ const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 // Chart and log side by side on a wide pane, stacked on a narrow one.
 function makeSplitView(view, log) {
   const handle = el("div", { className: "splitter", title: "Kéo để chỉnh · nhấp đúp để đặt lại" });
-  const body = el("div", { className: "split-view" }, view.power.node, handle, log);
+  // The log sits in its own dock, with its tools above it while the chart is open.
+  const tools = el("span", { className: "dock-tools" });
+  const follow = el("button", { textContent: "⤓ Tự cuộn", title: "Cuộn theo dòng mới nhất", className: "on" });
+  const count = el("span", { className: "dock-count" });
+  const place = el("button", { textContent: "⇆ Vị trí", title: "Đổi vị trí log: dưới / bên phải", className: "end", onclick: () => view.flip() });
+  const head = el("div", { className: "dock-head" }, el("span", { textContent: "Log" }), tools, follow, count, place);
+  const dock = el("div", { className: "log-dock" }, head, log, view.screen.node);
+  const body = el("div", { className: "split-view" }, view.power.node, handle, dock);
+  view.dockTools = tools;
+  view.setFollow = (on) => {
+    view.follow = on;
+    follow.classList.toggle("on", on);
+    if (on) log.scrollTop = log.scrollHeight;
+  };
+  follow.onclick = () => view.setFollow(!view.follow);
+  log.addEventListener("scroll", () => {
+    const bottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    if (bottom !== view.follow) { view.follow = bottom; follow.classList.toggle("on", bottom); }
+  });
+  let counting = false;
+  view.count = () => {
+    if (counting) return;
+    counting = true;
+    requestAnimationFrame(() => {
+      counting = false;
+      count.textContent = `${$$(":scope > div:not([hidden])", log).length} dòng`;
+    });
+  };
   let direction = load("split-dir", null);
   const apply = () => {
-    const row = (direction ?? (body.clientWidth >= 820 ? "row" : "column")) === "row";
+    const row = direction === "row";
     body.classList.toggle("sided", row);
-    body.style.setProperty("--chart", `${load(row ? "split-row" : "split-column", row ? 60 : 62)}%`);
+    body.style.setProperty("--chart", `${load(row ? "split-row" : "split-column", row ? 60 : 64)}%`);
   };
   view.flip = () => {
     direction = body.classList.contains("sided") ? "column" : "row";
@@ -657,86 +704,204 @@ $$("[data-action]").forEach((b) => (b.onclick = () => runFlash(b.dataset.action)
 
 // --------------------------------------------------------------- partition
 
+// `offset` is filled in by layoutOffsets() unless the user typed one (`fixed`).
 let parts = [];
+let picked = 0, layoutText = "", layoutRequest = 0;
 
 function parseSize(text) {
-  const match = String(text).trim().match(/^(0x[0-9a-f]+|\d+)\s*([km])?b?$/i);
+  const match = String(text).trim().match(/^(0x[0-9a-f]+|\d+(?:\.\d+)?)\s*([km])?b?$/i);
   if (!match) return NaN;
   const unit = { k: 1024, m: 1048576 }[(match[2] || "").toLowerCase()] || 1;
-  return Number(match[1]) * unit;
+  return Math.round(Number(match[1]) * unit);
 }
 const hex = (n) => "0x" + n.toString(16).toUpperCase();
+const sizeText = (b) =>
+  b >= 1048576 ? `${+(b / 1048576).toFixed(2)} MB` : `${+(b / 1024).toFixed(1)} KB`;
+
+const layoutChip = () => catalog.chips[$("#p-chip").value];
+const flashSize = () => Number($("#p-flash").value) || layoutChip().flash;
+
+// Where a partition goes when its offset is left blank.
+function nextOffset(part, end) {
+  const family = layoutChip().family;
+  const align = family === "esp" ? (part.type === "app" ? 0x10000 : 0x1000) : family === "nrf" ? 0x1000 : 1;
+  return Math.ceil(end / align) * align;
+}
+const firstOffset = () => (layoutChip().family === "esp" ? 0x9000 : layoutChip().base);
+
+function layoutOffsets() {
+  let end = firstOffset();
+  for (const p of parts) {
+    p.offset = p.fixed ?? nextOffset(p, end);
+    end = p.offset + p.size;
+  }
+}
 
 function chooseLayoutChip() {
-  const chip = catalog.chips[$("#p-chip").value];
+  const chip = layoutChip();
   $("#p-template").replaceChildren(...Object.keys(chip.templates).map((name) => option(name, name)));
+  // Only ESP modules come in several flash sizes under one chip name.
+  const sizes = chip.family === "esp" ? [...new Set([chip.flash, 4 << 20, 8 << 20, 16 << 20])].sort((x, y) => x - y) : [chip.flash];
+  $("#p-flash").replaceChildren(...sizes.map((n) => option(n, sizeText(n))));
+  $("#p-flash").value = chip.flash;
+  $("#p-flash-box").hidden = chip.family !== "esp";
   chooseTemplate();
 }
 
 function chooseTemplate() {
-  const chip = catalog.chips[$("#p-chip").value];
-  parts = structuredClone(chip.templates[$("#p-template").value]);
+  let end = firstOffset();
+  parts = structuredClone(layoutChip().templates[$("#p-template").value]).map((p) => {
+    if (p.offset !== nextOffset(p, end)) p.fixed = p.offset;
+    end = p.offset + p.size;
+    return p;
+  });
+  picked = 0;
   renderParts();
 }
 
+function pickPart(index) {
+  picked = index;
+  $$("#p-rows tr").forEach((row, n) => row.classList.toggle("on", n === index));
+  $$("#p-map [data-part], #p-output [data-part]").forEach((node) =>
+    node.classList.toggle("on", Number(node.dataset.part) === index));
+}
+
+function partRow(p, index) {
+  const cell = (key, value, commit) => {
+    const input = el("input", { value, className: "p-" + key });
+    input.onchange = () => commit(input);
+    return el("td", {}, input);
+  };
+  const number = (input, apply) => {
+    const value = parseSize(input.value);
+    if (Number.isNaN(value)) { notify("⚠ Giá trị không hợp lệ: " + input.value); return renderParts(); }
+    apply(value);
+    input.value = hex(value);
+    checkParts();
+  };
+  const type = el("select", {}, option("app", "app"), option("data", "data"), option("boot", "boot"));
+  type.value = p.type;
+  type.onchange = () => { p.type = type.value; checkParts(); };
+  const remove = el("button", { textContent: "✕", title: "Xoá", onclick: (e) => {
+    e.stopPropagation();
+    parts.splice(index, 1);
+    picked = 0;
+    renderParts();
+  } });
+  const row = el("tr", {},
+    el("td", { className: "swatch" }, el("i")),
+    cell("name", p.name, (input) => { p.name = input.value.trim(); checkParts(); }),
+    el("td", {}, type),
+    cell("subtype", p.subtype, (input) => { p.subtype = input.value.trim(); checkParts(); }),
+    cell("offset", p.fixed === undefined ? "" : hex(p.fixed), (input) => {
+      if (!input.value.trim()) { delete p.fixed; return checkParts(); }
+      number(input, (value) => (p.fixed = value));
+    }),
+    cell("size", hex(p.size), (input) => number(input, (value) => (p.size = value))),
+    el("td", { className: "num" }),
+    el("td", {}, remove));
+  row.onclick = row.onfocusin = () => pickPart(index);
+  return row;
+}
+
 function renderParts() {
-  $("#p-rows").replaceChildren(...parts.map((p) => {
-    const text = (key, value, parse) => {
-      const input = el("input", { value });
-      input.onchange = () => {
-        const parsed = parse(input.value);
-        if (Number.isNaN(parsed)) { notify("⚠ Giá trị không hợp lệ: " + input.value); input.value = value; return; }
-        p[key] = parsed;
-        renderParts();
-      };
-      return el("td", {}, input);
-    };
-    const type = el("select");
-    type.append(option("app", "app"), option("data", "data"), option("boot", "boot"));
-    type.value = p.type;
-    type.onchange = () => { p.type = type.value; renderParts(); };
-    return el("tr", {},
-      text("name", p.name, (v) => v.trim()),
-      el("td", {}, type),
-      text("subtype", p.subtype, (v) => v.trim()),
-      text("offset", hex(p.offset), parseSize),
-      text("size", hex(p.size), parseSize),
-      el("td", { textContent: (p.size / 1024).toLocaleString("vi-VN") }),
-      el("td", {}, el("button", { textContent: "✕", onclick: () => { parts = parts.filter((x) => x !== p); renderParts(); } })));
-  }));
+  $("#p-rows").replaceChildren(...parts.map(partRow));
   checkParts();
 }
 
+// Redraw everything that depends on the numbers, without touching what is being typed.
 async function checkParts() {
+  layoutOffsets();
   const key = $("#p-chip").value;
-  const chip = catalog.chips[key];
-  $("#p-map").replaceChildren(...parts.map((p) => {
-    const block = el("div", { className: "k-" + p.type, textContent: p.name, title: `${p.name}: ${hex(p.offset)}, ${p.size / 1024} KB` });
-    block.style.left = ((p.offset - chip.base) / chip.flash) * 100 + "%";
-    block.style.width = (p.size / chip.flash) * 100 + "%";
-    return block;
-  }));
+  const chip = layoutChip();
+  const flash = flashSize();
+  const mine = ++layoutRequest;
+  let data;
   try {
-    const data = await api("/api/layout", { chip: key, parts });
-    const used = parts.reduce((sum, p) => sum + p.size, 0);
-    $("#p-errors").replaceChildren(...(data.errors.length
-      ? data.errors.map((e) => el("div", { className: "error", textContent: "✗ " + e }))
-      : [el("div", { className: "good", textContent: `✓ Hợp lệ. Dùng ${used / 1024} / ${chip.flash / 1024} KB` })]));
-    $("#p-output").textContent = data.text;
-    $("#p-filename").textContent = data.filename;
-    $("#p-download").disabled = data.errors.length > 0;
-  } catch (error) { notify("⚠ " + error.message); }
+    data = await api("/api/layout", { chip: key, parts, flash });
+  } catch (error) { return notify("⚠ " + error.message); }
+  if (mine !== layoutRequest) return;
+
+  const bad = (p) => data.errors.some((e) =>
+    e.startsWith(p.name + ":") || e === "Tên trùng: " + p.name || e.split(" chồng lên ").includes(p.name));
+  [...$("#p-rows").children].forEach((row, n) => {
+    const p = parts[n];
+    row.classList.toggle("bad", bad(p));
+    row.querySelector(".swatch i").className = "k-" + p.type;
+    row.querySelector(".p-offset").placeholder = hex(p.offset);
+    row.querySelector(".num").textContent = sizeText(p.size);
+  });
+
+  const block = (size, name, className, index) => {
+    const node = el("div", { className, title: `${name} · ${sizeText(size)}` },
+      el("b", { textContent: name }), el("span", { textContent: sizeText(size) }));
+    node.style.flexGrow = size;
+    if (index !== undefined) { node.dataset.part = index; node.onclick = () => pickPart(index); }
+    return node;
+  };
+  const blocks = [];
+  let end = chip.base;
+  for (const n of [...parts.keys()].sort((a, b) => parts[a].offset - parts[b].offset)) {
+    const p = parts[n];
+    if (p.offset > end) blocks.push(block(p.offset - end, chip.family === "esp" && end === chip.base ? "boot" : "trống", "free"));
+    blocks.push(block(p.size, p.name, bad(p) ? "k-bad" : "k-" + p.type, n));
+    end = Math.max(end, p.offset + p.size);
+  }
+  const free = Math.max(0, chip.base + flash - end);
+  if (free) blocks.push(block(free, "trống", "free"));
+  $("#p-map").replaceChildren(...blocks);
+  $("#p-ruler").replaceChildren(...[0, 0.25, 0.5, 0.75, 1].map((f) => el("span", { textContent: hex(chip.base + flash * f) })));
+
+  const used = parts.reduce((sum, p) => sum + p.size, 0);
+  const apps = parts.filter((p) => p.type === "app").map((p) => p.size);
+  const fact = (label, value, className = "") => el("span", {}, label, el("b", { textContent: value, className }));
+  $("#p-usage").replaceChildren(
+    fact("Flash", sizeText(flash)),
+    fact("Đã chia", `${sizeText(used)} · ${((used / flash) * 100).toFixed(1)}%`),
+    fact("Còn trống", sizeText(free), free ? "good" : ""),
+    fact("App lớn nhất", apps.length ? sizeText(Math.max(...apps)) : "—"),
+    fact("Lỗi", data.errors.length, data.errors.length ? "error" : "good"));
+  $("#p-errors").replaceChildren(...data.errors.map((e) => el("div", { textContent: "⚠ " + e })));
+
+  // Partition lines of the file are in offset order, like the map.
+  const order = [...parts.keys()].sort((a, b) => parts[a].offset - parts[b].offset);
+  layoutText = data.text;
+  let seen = 0;
+  $("#p-output").replaceChildren(...data.text.trimEnd().split("\n").map((text) => {
+    const line = el("span", { textContent: text });
+    const entry = chip.family === "esp" ? !text.startsWith("#") : text.includes("ORIGIN");
+    if (entry) {
+      const index = order[seen++];
+      line.dataset.part = index;
+      line.onclick = () => pickPart(index);
+    } else line.className = "note";
+    return line;
+  }));
+  $("#p-filename").textContent = data.filename;
+  $("#p-download").disabled = data.errors.length > 0;
+  pickPart(picked);
 }
 
 $("#p-chip").onchange = chooseLayoutChip;
 $("#p-template").onchange = chooseTemplate;
+$("#p-flash").onchange = checkParts;
 $("#p-add").onclick = () => {
-  const chip = catalog.chips[$("#p-chip").value];
-  const end = Math.max(chip.base, ...parts.map((p) => p.offset + p.size));
-  parts.push({ name: "new" + parts.length, type: "data", subtype: chip.family === "esp" ? "spiffs" : "", offset: end, size: 0x1000 });
+  const esp = layoutChip().family === "esp";
+  parts.push({ name: "new" + parts.length, type: "data", subtype: esp ? "spiffs" : "", offset: 0, size: 0x1000 });
+  picked = parts.length - 1;
   renderParts();
 };
-$("#p-download").onclick = () => download($("#p-filename").textContent, $("#p-output").textContent);
+$("#p-fill").onclick = () => {
+  if (!parts.length) return;
+  const last = parts.reduce((a, b) => (b.offset > a.offset ? b : a));
+  const room = layoutChip().base + flashSize() - last.offset;
+  if (room <= 0) return notify("Không còn chỗ trống");
+  last.size = room;
+  renderParts();
+};
+$("#p-download").onclick = () => download($("#p-filename").textContent, layoutText);
+$("#p-copy").onclick = () =>
+  navigator.clipboard.writeText(layoutText).then(() => notify("Đã chép"), () => notify("⚠ Không chép được"));
 
 function download(name, text) {
   attempt(api("/api/save", { name, text }).then((d) => notify("Đã lưu vào " + d.path)));

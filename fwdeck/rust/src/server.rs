@@ -19,6 +19,7 @@ fn asset(path: &str) -> Option<(&'static str, &'static str)> {
         "/vendor/xterm.css" => (include_str!("../ui/vendor/xterm.css"), "text/css"),
         "/vendor/addon-fit.js" => (include_str!("../ui/vendor/addon-fit.js"), "text/javascript"),
         "/term.js" => (include_str!("../ui/term.js"), "text/javascript"),
+        "/layout.js" => (include_str!("../ui/layout.js"), "text/javascript"),
         "/linux.js" => (include_str!("../ui/linux.js"), "text/javascript"),
         "/app.js" => (include_str!("../ui/app.js"), "text/javascript"),
         "/features.js" => (include_str!("../ui/features.js"), "text/javascript"),

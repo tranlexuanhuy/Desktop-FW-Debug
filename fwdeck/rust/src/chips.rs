@@ -545,8 +545,13 @@ pub fn layout_templates(chip: &Chip) -> Vec<(&'static str, Vec<Part>)> {
 }
 
 pub fn validate_layout(chip: &Chip, parts: &[Part]) -> Vec<String> {
+    validate_layout_sized(chip, chip.flash, parts)
+}
+
+/// Same rules for a board whose flash differs from the catalog default.
+pub fn validate_layout_sized(chip: &Chip, flash: u64, parts: &[Part]) -> Vec<String> {
     let mut errors = Vec::new();
-    let (base, flash) = (chip.base, chip.flash);
+    let base = chip.base;
     let mut names = std::collections::HashSet::new();
     let mut edges = vec![0u64];
     for s in chip.sectors() {
@@ -670,6 +675,14 @@ mod tests {
                 assert_eq!(validate_layout(chip, &parts), Vec::<String>::new(), "{} {name}", chip.key);
             }
         }
+    }
+
+    #[test]
+    fn a_larger_flash_fits_a_larger_layout() {
+        let chip = get("esp32").unwrap();
+        let parts = [p("a", "app", "factory", 0x10000, chip.flash)];
+        assert!(!validate_layout(chip, &parts).is_empty());
+        assert!(validate_layout_sized(chip, 2 * chip.flash, &parts).is_empty());
     }
 
     #[test]
