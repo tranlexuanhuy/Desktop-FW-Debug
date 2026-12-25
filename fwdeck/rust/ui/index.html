@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="__TOKEN__">
+<title>FW Deck</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<aside>
+  <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4" fill="currentColor"/><path d="M9 6V3M15 6V3M9 21v-3M15 21v-3M6 9H3M6 15H3M21 9h-3M21 15h-3"/></svg></span><span>FW Deck</span></div>
+  <nav>
+    <button data-tab="project" class="active"><i><svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></i>Dự án</button>
+    <button data-tab="monitor"><i><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg></i>Terminal</button>
+    <button data-tab="flash"><i><svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 10-13h-6z"/></svg></i>Nạp firmware</button>
+    <button data-tab="production"><i><svg viewBox="0 0 24 24"><path d="M3 21V10l6 4v-4l6 4V5h6v16z"/></svg></i>Sản xuất</button>
+    <button data-tab="ota"><i><svg viewBox="0 0 24 24"><path d="M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M2 8.5a15 15 0 0 1 20 0"/><circle cx="12" cy="19" r="1"/></svg></i>OTA</button>
+    <button data-tab="partition"><i><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg></i>Phân vùng</button>
+    <button data-tab="debug"><i><svg viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="12" rx="4"/><path d="M12 8V5M8 12H3M21 12h-5M8 17l-4 3M16 17l4 3M9 5 7 3M15 5l2-2"/></svg></i>Debug</button>
+  </nav>
+  <h4>Thiết bị</h4>
+  <div id="devices"></div>
+  <div class="spacer"></div>
+  <div class="side-actions">
+    <button id="open-palette" title="Tìm nhanh (⌘K)">Tìm nhanh <kbd>⌘K</kbd></button>
+    <button id="theme" title="Sáng / tối">◐</button>
+  </div>
+</aside>
+<main>
+
+<section id="project" class="tab active">
+  <div class="stack side-wide">
+    <div class="card">
+      <div class="row">
+        <button id="j-pick" class="primary">Chọn thư mục…</button>
+        <input id="j-dir" class="wide" placeholder="hoặc dán đường dẫn rồi Enter">
+      </div>
+      <div id="j-recent" class="row"></div>
+      <p class="hint">Tự nhận PlatformIO, ESP-IDF, Zephyr, Makefile, CubeMX, rồi tìm file firmware và địa chỉ nạp.</p>
+    </div>
+    <div id="j-card" class="card" hidden>
+      <div class="row">
+        <h2 id="j-name"></h2>
+        <span id="j-type" class="badge"></span>
+        <span id="j-chip" class="badge accent"></span>
+        <label id="j-env-box">Env <select id="j-env"></select></label>
+      </div>
+      <div class="actions">
+        <button id="j-build-flash" class="primary span2">Build &amp; Nạp</button>
+        <button id="j-build">Build</button>
+        <button id="j-flash">Nạp bản đã build</button>
+        <button id="j-monitor">Monitor</button>
+        <button id="j-clean">Clean</button>
+        <button id="j-stop" class="span2">Dừng</button>
+      </div>
+      <div id="j-files"></div>
+    </div>
+    <div id="j-sizes" class="card" hidden>
+      <h3>Dung lượng qua các lần build</h3>
+      <div id="j-size-now"></div>
+      <table>
+        <thead><tr><th>Lần build</th><th>Flash</th><th>±</th><th>RAM</th><th>±</th></tr></thead>
+        <tbody id="j-size-rows"></tbody>
+      </table>
+    </div>
+    <div class="card fill"></div>
+  </div>
+  <div class="card grow">
+    <h3>Output</h3>
+    <div id="j-log" class="log" data-empty="Mở một project rồi bấm Build. Output hiện ở đây."></div>
+  </div>
+</section>
+
+<section id="monitor" class="tab column">
+  <div class="toolbar">
+    <button id="add-serial" class="primary">+ Serial</button>
+    <button id="add-command">+ Lệnh</button>
+    <span class="sep"></span>
+    <div class="segmented">
+      <button data-cols="0">Auto</button>
+      <button data-cols="1">1</button>
+      <button data-cols="2">2</button>
+      <button data-cols="3">3</button>
+    </div>
+    <span class="spacer"></span>
+    <label><input type="checkbox" id="timestamps" checked> Giờ</label>
+    <button id="open-rules">Tự trả lời</button>
+  </div>
+  <div id="grid"></div>
+  <div id="empty" class="empty" hidden>
+    <p>Chưa có terminal nào.</p>
+    <p class="hint">Bấm một thiết bị ở cột trái, hoặc nút “+ Serial”.</p>
+  </div>
+</section>
+
+<section id="flash" class="tab">
+  <div class="stack side-wide">
+    <div class="card">
+      <h3>Chip và cổng</h3>
+      <label>Chip <select id="f-chip"></select></label>
+      <label>Cách nạp <select id="f-method"></select></label>
+      <label>Cổng <select id="f-port" class="port-select"></select></label>
+      <label>Baud <select id="f-baud"><option>115200</option><option selected>460800</option><option>921600</option></select></label>
+    </div>
+    <div class="card">
+      <h3>File firmware</h3>
+      <div id="drop" class="drop">Kéo thả .bin / .hex / .elf / .uf2 vào đây, hoặc bấm để chọn
+        <input type="file" id="f-file" multiple hidden></div>
+      <div id="f-files"></div>
+    </div>
+    <div class="card fill">
+      <div id="f-warnings"></div>
+      <pre id="f-preview" class="preview"></pre>
+      <div class="actions">
+        <button id="f-go" class="primary span2">Nạp</button>
+        <button data-action="info">Đọc thông tin chip</button>
+        <button id="f-stop">Dừng</button>
+        <button data-action="erase" class="danger">Xoá toàn bộ flash</button>
+        <button data-action="recover" id="f-recover" class="danger">Recover nRF</button>
+      </div>
+    </div>
+  </div>
+  <div class="card grow">
+    <h3>Kết quả</h3>
+    <progress id="f-progress" max="100" value="0"></progress>
+    <div id="f-log" class="log" data-empty="Log nạp firmware hiện ở đây."></div>
+  </div>
+</section>
+
+<section id="production" class="tab">
+  <div class="stack side-wide">
+    <div class="card">
+      <h3>Nạp hàng loạt</h3>
+      <p class="hint">Dùng chip và file ở tab Nạp firmware. ESP: cắm board là tự nạp. nRF / STM32: gắn debugger rồi bấm “Nạp board này”.</p>
+      <div id="m-config" class="preview"></div>
+      <div class="actions">
+        <button id="m-start" class="primary span2">Bắt đầu</button>
+        <button id="m-next" class="primary span2" hidden>Nạp board này</button>
+        <button id="m-stop">Dừng</button>
+        <button id="m-edit">Đổi file…</button>
+      </div>
+    </div>
+    <div class="card fill">
+      <div class="counters">
+        <div class="pass"><b id="m-pass">0</b>PASS</div>
+        <div class="fail"><b id="m-fail">0</b>FAIL</div>
+      </div>
+      <div id="m-state" class="hint"></div>
+    </div>
+  </div>
+  <div class="stack grow">
+    <div class="card table-card">
+      <div class="row between"><h3>Board đã nạp</h3><button id="m-csv">Lưu CSV</button></div>
+      <table>
+        <thead><tr><th>Giờ</th><th>ID chip (MAC / UID)</th><th>Cổng</th><th>Kết quả</th><th>Giây</th></tr></thead>
+        <tbody id="m-rows"></tbody>
+      </table>
+    </div>
+    <div class="card fill">
+      <h3>Log</h3>
+      <div id="m-log" class="log" data-empty="Chưa chạy."></div>
+    </div>
+  </div>
+</section>
+
+<section id="ota" class="tab">
+  <div class="stack side-wide">
+    <div class="card fill">
+      <h3>Cập nhật không dây</h3>
+      <label>Cách <select id="o-method"></select></label>
+      <div id="o-missing" class="warn"></div>
+      <label><span id="o-target-label">Địa chỉ</span> <input id="o-target" list="o-hosts"></label>
+      <datalist id="o-hosts"></datalist>
+      <button id="o-discover">Tìm thiết bị trong mạng</button>
+      <label id="o-password-box">Mật khẩu <input id="o-password" type="password" autocomplete="off"></label>
+      <label id="o-field-box">Tên field <input id="o-field" value="firmware"></label>
+      <label>File firmware <input type="file" id="o-file" accept=".bin,.hex"></label>
+      <div class="actions">
+        <button id="o-upload" class="primary">Gửi firmware</button>
+        <button id="o-stop">Dừng</button>
+      </div>
+      <div id="o-smp" class="actions">
+        <button id="o-state">Xem image trên thiết bị</button>
+        <button id="o-confirm" class="danger">Confirm image</button>
+      </div>
+      <p id="o-help" class="hint"></p>
+    </div>
+  </div>
+  <div class="card grow">
+    <h3>Kết quả</h3>
+    <div id="o-log" class="log" data-empty="Log OTA hiện ở đây."></div>
+  </div>
+</section>
+
+<section id="partition" class="tab column">
+  <div class="toolbar">
+    <label>Chip <select id="p-chip"></select></label>
+    <label>Mẫu <select id="p-template"></select></label>
+    <button id="p-add">+ Phân vùng</button>
+  </div>
+  <div id="p-map"></div>
+  <div class="split">
+    <div class="card grow scroll">
+      <table>
+        <thead><tr><th>Tên</th><th>Type</th><th>SubType</th><th>Offset</th><th>Size (64K, 1M, 0x1000)</th><th>KB</th><th></th></tr></thead>
+        <tbody id="p-rows"></tbody>
+      </table>
+      <div id="p-errors"></div>
+    </div>
+    <div class="card output">
+      <div class="row between"><span id="p-filename" class="badge"></span><button id="p-download" class="primary">Lưu file</button></div>
+      <pre id="p-output" class="preview"></pre>
+    </div>
+  </div>
+</section>
+
+<section id="debug" class="tab">
+  <div class="card grow">
+    <h3>Giải mã crash</h3>
+    <p class="hint">Dán log crash ESP (Backtrace) hoặc Cortex-M (PC, LR, CFSR). File .elf giúp đổi địa chỉ thành tên hàm và số dòng.</p>
+    <div class="row"><span>File .elf</span><input type="file" id="d-elf" accept=".elf,.out,.axf"></div>
+    <textarea id="d-text" rows="9" placeholder="Backtrace: 0x400d1a2c:0x3ffb4f10 ...&#10;hoặc CFSR=0x00000400 PC=0x08001234"></textarea>
+    <div class="row">
+      <button id="d-decode" class="primary">Giải mã</button>
+      <button id="d-size">Xem dung lượng Flash/RAM</button>
+    </div>
+    <pre id="d-out" class="preview tall"></pre>
+  </div>
+  <div class="stack side-narrow">
+    <div class="card fill">
+      <h3>Máy tính hex</h3>
+      <label>Số <input id="c-num" placeholder="0x10000"></label>
+      <pre id="c-out" class="preview"></pre>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<dialog id="rules">
+  <h3>Tự trả lời</h3>
+  <p class="hint">Khi log serial chứa chuỗi bên trái, FW Deck gửi chuỗi bên phải xuống thiết bị. Luật lặp liên tục sẽ tự tắt.</p>
+  <div id="r-rows"></div>
+  <div class="row">
+    <button id="r-add">+ Luật</button>
+    <span class="spacer"></span>
+    <button id="r-cancel">Đóng</button>
+    <button id="r-save" class="primary">Lưu</button>
+  </div>
+</dialog>
+
+<dialog id="ask">
+  <p id="ask-text"></p>
+  <input id="ask-input" class="wide">
+  <div class="row">
+    <span class="spacer"></span>
+    <button id="ask-cancel">Huỷ</button>
+    <button id="ask-ok" class="primary">Đồng ý</button>
+  </div>
+</dialog>
+
+<div id="toasts"></div>
+<div id="palette" hidden>
+  <div class="box">
+    <input id="palette-input" placeholder="Gõ để tìm: mở cổng, chạy lệnh, đổi tab…">
+    <div id="palette-list"></div>
+  </div>
+</div>
+
+<script src="/power.js"></script>
+<script src="/app.js"></script>
+<script src="/features.js"></script>
+<script src="/tools.js"></script>
+</body>
+</html>

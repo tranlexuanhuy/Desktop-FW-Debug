@@ -1,0 +1,31 @@
+[package]
+name = "fwdeck"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.90"
+
+[features]
+default = ["app"]
+app = ["dep:tauri", "dep:tauri-build"]
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+getrandom = "0.3"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serialport = { version = "4", default-features = false }
+sha2 = "0.10"
+tauri = { version = "2", features = [], optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [], optional = true }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"

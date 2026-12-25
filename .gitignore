@@ -1,0 +1,12 @@
+# Build output
+target/
+dist/
+gen/
+
+# Local data: uploaded firmware, history, logs
+data/
+
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
