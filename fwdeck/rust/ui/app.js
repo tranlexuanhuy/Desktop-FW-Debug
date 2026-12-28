@@ -74,6 +74,8 @@ const TIPS = [
   [/Stack canary|stack overflow/i, "Tràn stack. Tăng stack size của task/thread."],
   [/Task watchdog|task_wdt/i, "Watchdog: một task chiếm CPU quá lâu. Thêm vTaskDelay hoặc chia nhỏ việc."],
   [/invalid header: 0xffffffff/i, "Flash trống hoặc nạp sai offset bootloader. Kiểm tra địa chỉ ở tab Nạp firmware."],
+  [/nrfutil command `device` not found/i, "nrfutil thiếu lệnh device. Chạy: nrfutil install device"],
+  [/This chip is ESP\S+ not ESP/i, "Chip đang chọn khác chip thật trên board. Đổi ô Chip cho đúng, rồi kiểm tra lại địa chỉ bootloader."],
   [/waiting for download/i, "Chip đang ở chế độ download. Thả nút BOOT rồi bấm Reset."],
   [/Failed to connect to ESP/i, "Giữ nút BOOT, bấm EN/RESET, thả BOOT rồi nạp lại. Kiểm tra cáp có dây data."],
   [/HardFault|Hard Fault/i, "HardFault. Dán PC, LR, CFSR vào tab Debug để giải mã."],
@@ -678,12 +680,23 @@ async function upload(file) {
   return data;
 }
 
+// An ESP image names the chip it was built for, so select that one.
+function chooseChipOf(info) {
+  if (info.chip_id == null) return;
+  const found = Object.entries(catalog.chips).find(([, chip]) => chip.chip_id === info.chip_id);
+  if (!found || $("#f-chip").value === found[0]) return;
+  $("#f-chip").value = found[0];
+  chooseChip();
+  notify(`${info.name}: build cho ${found[1].label}, đã đổi chip`);
+}
+
 async function addFiles(list) {
   for (const file of list) {
     try {
       const info = await upload(file);
       files = files.filter((f) => f.name !== info.name);
       files.push({ ...info, address: defaultAddress(info) });
+      chooseChipOf(info);
     } catch (error) { notify("⚠ " + error.message); }
   }
   renderFiles();

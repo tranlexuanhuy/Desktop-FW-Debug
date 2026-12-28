@@ -25,12 +25,15 @@ pub struct Project {
 /// Map a board / MCU name to a chip key. Returns None rather than guessing.
 pub fn guess_chip(text: &str) -> Option<String> {
     let name: String = text.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-    for variant in ["s3", "s2", "c3", "c6", "h2"] {
+    for variant in ["s3", "s2", "c2", "c3", "c5", "c61", "c6", "h2", "p4"] {
         if name.contains(&format!("esp32{variant}")) || (name.starts_with("esp32") && name.contains(variant)) {
             return Some(format!("esp32{variant}"));
         }
     }
-    for key in ["esp8266", "nrf52840", "nrf52832", "nrf5340", "rp2040", "esp32"] {
+    for key in [
+        "esp8266", "nrf51822", "nrf52805", "nrf52810", "nrf52811", "nrf52820", "nrf52832", "nrf52833", "nrf52840",
+        "nrf5340", "nrf54l05", "nrf54l10", "nrf54l15", "nrf9151", "nrf9160", "nrf9161", "rp2040", "esp32",
+    ] {
         if name.contains(key) {
             return Some(key.into());
         }

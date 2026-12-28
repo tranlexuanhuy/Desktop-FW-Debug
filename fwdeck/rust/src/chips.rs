@@ -53,13 +53,29 @@ pub static CHIPS: &[Chip] = &[
     esp("esp32", "ESP32", 0x1000, 4 * MB, Some(0)),
     esp("esp32s2", "ESP32-S2", 0x1000, 4 * MB, Some(2)),
     esp("esp32s3", "ESP32-S3", 0, 8 * MB, Some(9)),
+    esp("esp32c2", "ESP32-C2 (ESP8684)", 0, 4 * MB, Some(12)),
     esp("esp32c3", "ESP32-C3", 0, 4 * MB, Some(5)),
+    esp("esp32c5", "ESP32-C5", 0x2000, 4 * MB, Some(23)),
     esp("esp32c6", "ESP32-C6", 0, 4 * MB, Some(13)),
+    esp("esp32c61", "ESP32-C61", 0, 4 * MB, Some(20)),
     esp("esp32h2", "ESP32-H2", 0, 4 * MB, Some(16)),
+    esp("esp32p4", "ESP32-P4", 0x2000, 16 * MB, Some(18)),
     esp("esp8266", "ESP8266", 0, 4 * MB, None),
+    nrf("nrf51822", "nRF51822", 256 * KB, "NRF51", "nrf51"),
+    nrf("nrf52805", "nRF52805", 192 * KB, "NRF52", "nrf52"),
+    nrf("nrf52810", "nRF52810", 192 * KB, "NRF52", "nrf52"),
+    nrf("nrf52811", "nRF52811", 192 * KB, "NRF52", "nrf52"),
+    nrf("nrf52820", "nRF52820", 256 * KB, "NRF52", "nrf52"),
     nrf("nrf52832", "nRF52832", 512 * KB, "NRF52", "nrf52832"),
+    nrf("nrf52833", "nRF52833", 512 * KB, "NRF52", "nrf52833"),
     nrf("nrf52840", "nRF52840", MB, "NRF52", "nrf52840"),
     nrf("nrf5340", "nRF5340 (app core)", MB, "NRF53", "nrf5340_xxaa"),
+    nrf("nrf54l05", "nRF54L05", 500 * KB, "NRF54L", "nrf54l"),
+    nrf("nrf54l10", "nRF54L10", 1012 * KB, "NRF54L", "nrf54l"),
+    nrf("nrf54l15", "nRF54L15", 1524 * KB, "NRF54L", "nrf54l"),
+    nrf("nrf9151", "nRF9151", MB, "NRF91", "nrf91"),
+    nrf("nrf9160", "nRF9160", MB, "NRF91", "nrf91"),
+    nrf("nrf9161", "nRF9161", MB, "NRF91", "nrf91"),
     stm("stm32f103c8", "STM32F103C8", 64 * KB, "stm32f1x"),
     stm("stm32f411ce", "STM32F411CE", 512 * KB, "stm32f4x"),
     stm("stm32f407vg", "STM32F407VG", MB, "stm32f4x"),
@@ -76,7 +92,9 @@ impl Chip {
     pub fn methods(&self) -> &'static [&'static str] {
         match self.family {
             Family::Esp => &["esptool"],
-            Family::Nrf => &["nrfjprog", "pyocd"],
+            // nrfjprog stops at nRF91; nRF54L needs nrfutil.
+            Family::Nrf if self.nrf_family == "NRF54L" => &["nrfutil", "pyocd"],
+            Family::Nrf => &["nrfjprog", "nrfutil", "pyocd"],
             Family::Stm32 => &["openocd", "pyocd", "cubeprog", "stflash", "dfu"],
             Family::Rp2 => &["picotool"],
         }
@@ -119,6 +137,7 @@ const PICOTOOL_HINT: &str = if cfg!(windows) { "Tải picotool từ github.com/r
 pub const METHODS: &[(&str, &str, &str, &str)] = &[
     ("esptool", "esptool (UART/USB)", "esptool", "pip install esptool"),
     ("nrfjprog", "nrfjprog (J-Link)", "nrfjprog", "Cài nRF Command Line Tools từ nordicsemi.com"),
+    ("nrfutil", "nrfutil device (J-Link)", "nrfutil", "Cài nrfutil từ nordicsemi.com, rồi chạy: nrfutil install device"),
     ("pyocd", "pyOCD (CMSIS-DAP / ST-Link / J-Link)", "pyocd", "pip install pyocd"),
     ("openocd", "OpenOCD (ST-Link)", "openocd", OPENOCD_HINT),
     ("cubeprog", "STM32CubeProgrammer (ST-Link)", "STM32_Programmer_CLI", "Cài STM32CubeProgrammer từ st.com"),
@@ -300,6 +319,23 @@ pub fn build_commands(
                         cmds.push(argv(&head, &["--program", &f.path, "--sectorerase", "--verify"]));
                     }
                     cmds.push(argv(&head, &["--reset"]));
+                }
+            }
+        }
+        "nrfutil" => {
+            let head = argv(&t, &["device"]);
+            match action {
+                "erase" => cmds.push(argv(&head, &["erase"])),
+                "info" => cmds.push(argv(&head, &["device-info"])),
+                "recover" => cmds.push(argv(&head, &["recover"])),
+                _ => {
+                    for f in files {
+                        if !f.has_ext(".hex") {
+                            return err("nrfutil cần file .hex");
+                        }
+                        let options = "chip_erase_mode=ERASE_RANGES_TOUCHED_BY_FIRMWARE,verify=VERIFY_READ,reset=RESET_SYSTEM";
+                        cmds.push(argv(&head, &["program", "--firmware", &f.path, "--options", options]));
+                    }
                 }
             }
         }
@@ -508,7 +544,7 @@ pub fn layout_templates(chip: &Chip) -> Vec<(&'static str, Vec<Part>)> {
                     p("storage", "data", "", flash - data, data),
                 ]),
             ];
-            if chip.key != "nrf5340" {
+            if matches!(chip.key, "nrf52832" | "nrf52833" | "nrf52840") {
                 list.push(("SoftDevice + app + bootloader", vec![
                     p("softdevice", "boot", "", 0, sd),
                     p("app", "app", "", sd, flash - sd - boot - data),
@@ -650,7 +686,7 @@ pub fn catalog() -> Value {
         }
         all.insert(chip.key.into(), json!({
             "label": chip.label, "family": chip.family_name(), "flash": chip.flash,
-            "base": chip.base, "boot": chip.boot, "methods": chip.methods(), "templates": templates,
+            "base": chip.base, "boot": chip.boot, "chip_id": chip.chip_id, "methods": chip.methods(), "templates": templates,
         }));
     }
     let mut methods = Map::new();
@@ -703,6 +739,20 @@ mod tests {
         let files = [file("bootloader.bin", "0x0", 0x9000, Some(9)), file("app.bin", "0x8000", 100, None)];
         let text = check_files(get("esp32").unwrap(), &files).join(" ");
         assert!(text.contains("ESP32-S3") && text.contains("0x1000") && text.contains("đè"));
+    }
+
+    #[test]
+    fn esp32c5_bootloader_sits_at_0x2000() {
+        let chip = get("esp32c5").unwrap();
+        assert!(check_files(chip, &[file("bootloader.bin", "0x2000", 100, Some(23))]).is_empty());
+        let wrong = check_files(get("esp32").unwrap(), &[file("app.bin", "0x10000", 100, Some(23))]).join(" ");
+        assert!(wrong.contains("ESP32-C5"));
+    }
+
+    #[test]
+    fn nrf54l_is_not_offered_to_nrfjprog() {
+        assert!(!get("nrf54l15").unwrap().methods().contains(&"nrfjprog"));
+        assert!(get("nrf52840").unwrap().methods().contains(&"nrfutil"));
     }
 
     #[cfg(unix)]

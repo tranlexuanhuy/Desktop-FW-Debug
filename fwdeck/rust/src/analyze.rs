@@ -21,7 +21,7 @@ pub fn inspect(path: &Path) -> Result<Firmware> {
     } else if head.first() == Some(&0xE9) && head.len() >= 24 {
         kind = "esp-image";
         let id = u16::from_le_bytes([head[12], head[13]]);
-        if [0, 2, 5, 9, 13, 16].contains(&id) {
+        if crate::chips::CHIPS.iter().any(|c| c.chip_id == Some(id)) {
             chip_id = Some(id);
         }
     }
