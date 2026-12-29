@@ -129,6 +129,10 @@ impl Jobs {
         self.running.lock().unwrap().contains_key(channel)
     }
 
+    pub fn any(&self) -> bool {
+        !self.running.lock().unwrap().is_empty()
+    }
+
     /// Run steps in order. Frees `port` while running and reopens it after.
     pub fn run(&self, channel: &str, steps: Vec<Step>, port: Option<String>, hide: String) -> Result<()> {
         let job = Arc::new(Job::default());

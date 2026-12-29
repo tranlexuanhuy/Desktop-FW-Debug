@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 # rustup installs cargo here, and not every shell has it on PATH.
 export PATH="$HOME/.cargo/bin:$PATH"
 cargo build --release
+version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 
 app="dist/FW Deck.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" target/icon.iconset
@@ -19,7 +20,7 @@ for size in 16 32 128 256; do
 done
 iconutil -c icns target/icon.iconset -o "$app/Contents/Resources/icon.icns"
 
-cat > "$app/Contents/Info.plist" <<'PLIST'
+cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -30,7 +31,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>fwdeck</string>
   <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>

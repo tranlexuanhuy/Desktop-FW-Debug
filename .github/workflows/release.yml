@@ -1,7 +1,8 @@
 name: Release
 
 # Push a tag like v1.0.1 to build every platform and publish a GitHub Release.
-# "Run workflow" on the Actions tab builds the zips without publishing.
+# "Run workflow" on the Actions tab builds the files without publishing.
+# Needs the secrets TAURI_SIGNING_PRIVATE_KEY (and ..._PASSWORD) to sign updates.
 on:
   push:
     tags: ["v*"]
@@ -22,9 +23,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Mac-arm64, os: macos-15 }
-          - { name: Mac-x64, os: macos-15-intel }
-          - { name: Windows-x64, os: windows-latest }
+          - { name: Mac-arm64, os: macos-15, bundle: app }
+          - { name: Mac-x64, os: macos-15-intel, bundle: app }
+          - { name: Windows-x64, os: windows-latest, bundle: nsis }
     steps:
       - uses: actions/checkout@v4
 
@@ -34,38 +35,50 @@ jobs:
         with:
           workspaces: fwdeck/rust
 
-      - name: Check tag matches Cargo.toml version
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Check tag and update key
         shell: bash
         run: |
-          crate=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          if [ "v$crate" != "${GITHUB_REF_NAME}" ]; then
-            echo "Tag ${GITHUB_REF_NAME} does not match Cargo.toml version $crate" >&2
+          if grep -q '"pubkey": ""' tauri.conf.json; then
+            echo "Put the updater public key in tauri.conf.json first" >&2
             exit 1
           fi
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            crate=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+            if [ "v$crate" != "$GITHUB_REF_NAME" ]; then
+              echo "Tag $GITHUB_REF_NAME does not match Cargo.toml version $crate" >&2
+              exit 1
+            fi
+          fi
 
-      - name: Build and zip (macOS)
+      - name: Build installer and update package
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundle }} --config '{"bundle":{"createUpdaterArtifacts":true}}'
+
+      # Fixed names, so the README links and latest.json stay the same every release.
+      - name: Collect files (macOS)
         if: runner.os == 'macOS'
         run: |
-          ./make-app.sh
-          ditto -c -k --keepParent "dist/FW Deck.app" "FW-Deck-${{ matrix.name }}.zip"
+          mkdir out
+          cd target/release/bundle/macos
+          ditto -c -k --keepParent "FW Deck.app" "$GITHUB_WORKSPACE/fwdeck/rust/out/FW-Deck-${{ matrix.name }}.zip"
+          cp "FW Deck.app.tar.gz" "$GITHUB_WORKSPACE/fwdeck/rust/out/FW-Deck-${{ matrix.name }}.app.tar.gz"
+          cp "FW Deck.app.tar.gz.sig" "$GITHUB_WORKSPACE/fwdeck/rust/out/FW-Deck-${{ matrix.name }}.app.tar.gz.sig"
 
-      - name: Build and zip (Windows)
+      - name: Collect files (Windows)
         if: runner.os == 'Windows'
-        shell: pwsh
+        shell: bash
         run: |
-          cargo build --release
-          New-Item -ItemType Directory -Path "FW Deck Windows" | Out-Null
-          Copy-Item target/release/fwdeck.exe "FW Deck Windows/FW Deck.exe"
-          Copy-Item packaging/HUONG-DAN-windows.txt "FW Deck Windows/HUONG-DAN.txt"
-          $dll = Get-ChildItem -Path target/release -Filter WebView2Loader.dll -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($dll) { Copy-Item $dll.FullName "FW Deck Windows/" }
-          Compress-Archive -Path "FW Deck Windows" -DestinationPath "FW-Deck-${{ matrix.name }}.zip"
+          mkdir out
+          cp target/release/bundle/nsis/*-setup.exe "out/FW-Deck-${{ matrix.name }}-setup.exe"
+          cp target/release/bundle/nsis/*-setup.exe.sig "out/FW-Deck-${{ matrix.name }}-setup.exe.sig"
 
       - uses: actions/upload-artifact@v4
         with:
           name: FW-Deck-${{ matrix.name }}
-          path: fwdeck/rust/FW-Deck-${{ matrix.name }}.zip
+          path: fwdeck/rust/out/*
           if-no-files-found: error
 
   release:
@@ -84,7 +97,23 @@ jobs:
           path: dist
           merge-multiple: true
 
+      # The installed app reads this file to learn about a new version.
+      - name: Write latest.json
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          entry() { jq -n --arg url "$base/$1" --rawfile signature "dist/$1.sig" '{url: $url, signature: $signature}'; }
+          jq -n --arg version "${GITHUB_REF_NAME#v}" \
+            --argjson arm "$(entry FW-Deck-Mac-arm64.app.tar.gz)" \
+            --argjson intel "$(entry FW-Deck-Mac-x64.app.tar.gz)" \
+            --argjson windows "$(entry FW-Deck-Windows-x64-setup.exe)" \
+            '{version: $version, platforms: {"darwin-aarch64": $arm, "darwin-x86_64": $intel, "windows-x86_64": $windows}}' \
+            > dist/latest.json
+
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.zip
+          files: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.exe
+            dist/latest.json
           generate_release_notes: true

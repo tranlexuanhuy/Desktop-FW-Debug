@@ -423,3 +423,7 @@ aside h4 { margin:8px 10px 2px; font-size:10px; }
 @media (max-width: 760px) { #partition .card.output { width: auto; max-width: none; } }
 
 .pw-top select { max-width: 150px; }
+
+#update-bar { position: fixed; inset: 0 0 auto 0; z-index: 20; height: 40px; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--panel); border-bottom: 1px solid var(--accent); }
+#update-bar[hidden] { display: none; }
+body.has-update { padding-top: 40px; box-sizing: border-box; }

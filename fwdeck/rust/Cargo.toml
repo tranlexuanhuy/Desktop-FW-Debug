@@ -1,12 +1,12 @@
 [package]
 name = "fwdeck"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 rust-version = "1.90"
 
 [features]
 default = ["app"]
-app = ["dep:tauri", "dep:tauri-build"]
+app = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-updater"]
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
@@ -18,6 +18,7 @@ serialport = { version = "4", default-features = false }
 sha2 = "0.10"
 toml = "0.8"
 tauri = { version = "2", features = [], optional = true }
+tauri-plugin-updater = { version = "2", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

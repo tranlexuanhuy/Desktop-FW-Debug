@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+  <key>NSLocalNetworkUsageDescription</key><string>Tìm và cập nhật firmware cho thiết bị trong mạng nội bộ.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Cập nhật firmware cho thiết bị qua Bluetooth LE.</string>
+</dict>
+</plist>

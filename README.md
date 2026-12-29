@@ -10,7 +10,7 @@ Vào trang [Releases](https://github.com/tranlexuanhuy/Desktop-FW-Debug/releases
 |---|---|
 | Mac chip Apple (M1, M2, M3, M4) | [FW-Deck-Mac-arm64.zip](https://github.com/tranlexuanhuy/Desktop-FW-Debug/releases/latest/download/FW-Deck-Mac-arm64.zip) |
 | Mac chip Intel | [FW-Deck-Mac-x64.zip](https://github.com/tranlexuanhuy/Desktop-FW-Debug/releases/latest/download/FW-Deck-Mac-x64.zip) |
-| Windows 10/11 (64-bit) | [FW-Deck-Windows-x64.zip](https://github.com/tranlexuanhuy/Desktop-FW-Debug/releases/latest/download/FW-Deck-Windows-x64.zip) |
+| Windows 10/11 (64-bit) | [FW-Deck-Windows-x64-setup.exe](https://github.com/tranlexuanhuy/Desktop-FW-Debug/releases/latest/download/FW-Deck-Windows-x64-setup.exe) |
 
 Không biết Mac của bạn dùng chip nào: bấm  → About This Mac, xem dòng "Chip".
 
@@ -25,9 +25,12 @@ Không biết Mac của bạn dùng chip nào: bấm  → About This Mac, xem d�
 
 ### Cài trên Windows
 
-1. Giải nén cả thư mục. Không chạy trực tiếp từ trong file zip.
-2. Mở `FW Deck.exe`. Nếu Windows hiện "Windows protected your PC", bấm **More info** rồi **Run anyway**.
-3. Nếu cửa sổ không mở, cài [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+1. Chạy file `setup.exe` vừa tải. Nếu Windows hiện "Windows protected your PC", bấm **More info** rồi **Run anyway**.
+2. Mở `FW Deck` từ Start menu.
+
+### Cập nhật
+
+Từ bản 1.0.1, khi có bản mới, app hiện thanh thông báo. Bấm **Cập nhật** để tải và cài, hoặc **Để sau** để dùng tiếp bản đang có.
 
 ### Công cụ nạp cần cài riêng
 
@@ -37,4 +40,4 @@ FW Deck gọi các công cụ nạp có sẵn trên máy, nên bạn cần cài 
 
 Xem [fwdeck/rust/README.md](fwdeck/rust/README.md). Cần Rust 1.90 trở lên.
 
-Mỗi lần đẩy tag dạng `v1.0.1`, GitHub Actions tự build ba bản trên và đính vào Release (xem [.github/workflows/release.yml](.github/workflows/release.yml)).
+Mỗi lần đẩy tag dạng `v1.0.1` (khớp version trong `fwdeck/rust/Cargo.toml`), GitHub Actions tự build ba bản trên, ký bản cập nhật và đính vào Release (xem [.github/workflows/release.yml](.github/workflows/release.yml)).

@@ -14,6 +14,7 @@ fn asset(path: &str) -> Option<(&'static str, &'static str)> {
     Some(match path {
         "/" | "/index.html" => (include_str!("../ui/index.html"), "text/html"),
         "/style.css" => (include_str!("../ui/style.css"), "text/css"),
+        "/update.js" => (include_str!("../ui/update.js"), "text/javascript"),
         "/power.js" => (include_str!("../ui/power.js"), "text/javascript"),
         "/vendor/xterm.js" => (include_str!("../ui/vendor/xterm.js"), "text/javascript"),
         "/vendor/xterm.css" => (include_str!("../ui/vendor/xterm.css"), "text/css"),

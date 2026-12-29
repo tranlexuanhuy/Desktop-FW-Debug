@@ -20,6 +20,7 @@ mod project;
 mod pty;
 mod server;
 mod sizes;
+mod update;
 mod util;
 
 use std::net::TcpListener;
@@ -58,6 +59,15 @@ fn main() {
             std::process::exit(1);
         }
     };
+    // After an update the old process may still hold the port for a moment.
+    if !serve_only {
+        for _ in 0..10 {
+            match TcpListener::bind(("127.0.0.1", wanted)) {
+                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => std::thread::sleep(std::time::Duration::from_millis(100)),
+                _ => break,
+            }
+        }
+    }
     let listener = TcpListener::bind(("127.0.0.1", wanted))
         // The window can use any free port if the usual one is taken.
         .or_else(|e| if serve_only { Err(e) } else { TcpListener::bind(("127.0.0.1", 0)) });
@@ -87,7 +97,9 @@ fn main() {
 #[cfg(feature = "app")]
 fn window(app: std::sync::Arc<api::App>, url: &str) {
     let url: tauri::Url = url.parse().expect("local url");
+    let setup_app = app.clone();
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |handle| {
             tauri::WebviewWindowBuilder::new(handle, "main", tauri::WebviewUrl::External(url.clone()))
                 .title("FW Deck")
@@ -96,6 +108,8 @@ fn window(app: std::sync::Arc<api::App>, url: &str) {
                 // Lets the page receive dropped firmware files itself.
                 .disable_drag_drop_handler()
                 .build()?;
+            let closing = setup_app.clone();
+            setup_app.updates.check(handle.handle().clone(), move || closing.shutdown());
             Ok(())
         })
         .build(tauri::generate_context!())

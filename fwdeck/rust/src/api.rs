@@ -6,6 +6,7 @@ use crate::events::Events;
 use crate::jobs::{run_captured, Jobs, Step};
 use crate::ports::{self, Ports};
 use crate::production::{Batch, Bench};
+use crate::update::Updates;
 use crate::util::{self, err, io, quote, Result};
 use crate::pty::Terminals;
 use crate::{analyze, linux, ota, project, sizes};
@@ -24,6 +25,7 @@ pub struct App {
     pub terminals: Terminals,
     pub replies: Arc<AutoReply>,
     pub batch: Arc<Batch>,
+    pub updates: Arc<Updates>,
     uploads: Mutex<HashMap<String, Firmware>>,
 }
 
@@ -122,6 +124,7 @@ impl App {
             ports,
             replies,
             batch,
+            updates: Default::default(),
             uploads: Default::default(),
         }))
     }
@@ -194,6 +197,7 @@ impl App {
             "/api/production" => self.batch.status(),
             "/api/production/csv" => json!({"text": self.batch.csv_text()}),
             "/api/ota" => ota::info(),
+            "/api/update" => self.updates.status(),
             _ => return None,
         }))
     }
@@ -268,6 +272,13 @@ impl App {
                 Ok(json!({}))
             },
             "/api/ota" => App::ota,
+            "/api/update/download" => |a, _| a.updates.download().map(|_| json!({})),
+            "/api/update/restart" => |a, _| {
+                if a.jobs.any() || a.batch.armed() {
+                    return err("Đang nạp hoặc đang chạy lệnh. Chờ xong rồi khởi động lại.");
+                }
+                a.updates.install().map(|_| json!({}))
+            },
             "/api/ota/discover" => |_, _| Ok(json!({"hosts": ota::discover()?})),
             _ => return None,
         };
