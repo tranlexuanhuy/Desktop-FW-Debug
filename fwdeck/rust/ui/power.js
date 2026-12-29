@@ -196,7 +196,7 @@ function makePower(send, isOpen, jump, print) {
 
   function note(text, level, t) {
     let found = FIRMWARE_EVENTS.find(([, , pattern]) => pattern.test(text));
-    const state = !found && level !== "error" && text.match(/\b(?:mode|state|phase)\s*[=:]\s*([A-Za-z][\w-]*)/i)?.[1];
+    const state = !found && level !== "error" && text.match(/\b(?:mode|state|phase)\s*=\s*([A-Za-z][\w-]*)/i)?.[1];
     if (state) found = [state, "#8089a6", null, true];
     if (!found && level === "error") {
       const tag = text.match(/^E \(\d+\) ([\w-]+):/)?.[1];
@@ -523,7 +523,12 @@ function makePower(send, isOpen, jump, print) {
         ctx.beginPath(); ctx.arc(x(hover), y, 4, 0, 7); ctx.fill(); ctx.stroke();
       }
     }
-    if (!shown.length) write("Chưa có số liệu dòng điện", left + w / 2, current.y + current.h / 2, "#848b9e", "center");
+    if (!shown.length) {
+      const lines = source.value === "log"
+        ? ["Log chưa có số đo nên chưa vẽ được", "Firmware cần in dạng: V=5.02 I=38.5mA (cần cảm biến như INA219)"]
+        : ["Chưa có số liệu dòng điện"];
+      lines.forEach((line, n) => write(line, left + w / 2, current.y + current.h / 2 + n * 18, "#848b9e", "center"));
+    }
   }
 
   // ---- pointer
