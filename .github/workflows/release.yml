@@ -1,0 +1,90 @@
+name: Release
+
+# Push a tag like v1.0.1 to build every platform and publish a GitHub Release.
+# "Run workflow" on the Actions tab builds the zips without publishing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: fwdeck/rust
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mac-arm64, os: macos-14 }
+          - { name: Mac-x64, os: macos-15-intel }
+          - { name: Windows-x64, os: windows-latest }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fwdeck/rust
+
+      - name: Check tag matches Cargo.toml version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          crate=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          if [ "v$crate" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match Cargo.toml version $crate" >&2
+            exit 1
+          fi
+
+      - name: Build and zip (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          ./make-app.sh
+          ditto -c -k --keepParent "dist/FW Deck.app" "FW-Deck-${{ matrix.name }}.zip"
+
+      - name: Build and zip (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo build --release
+          New-Item -ItemType Directory -Path "FW Deck Windows" | Out-Null
+          Copy-Item target/release/fwdeck.exe "FW Deck Windows/FW Deck.exe"
+          Copy-Item packaging/HUONG-DAN-windows.txt "FW Deck Windows/HUONG-DAN.txt"
+          $dll = Get-ChildItem -Path target/release -Filter WebView2Loader.dll -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($dll) { Copy-Item $dll.FullName "FW Deck Windows/" }
+          Compress-Archive -Path "FW Deck Windows" -DestinationPath "FW-Deck-${{ matrix.name }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FW-Deck-${{ matrix.name }}
+          path: fwdeck/rust/FW-Deck-${{ matrix.name }}.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          generate_release_notes: true

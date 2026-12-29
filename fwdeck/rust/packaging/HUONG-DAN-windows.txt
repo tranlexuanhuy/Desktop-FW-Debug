@@ -1,0 +1,9 @@
+FW Deck cho Windows 10/11 (64-bit)
+
+1. Giải nén cả thư mục. Không chạy trực tiếp từ trong file zip.
+2. Mở FW Deck.exe. Nếu Windows hiện cảnh báo "Windows protected your PC" (app chưa ký số),
+   bấm More info, rồi Run anyway, khi bạn tin nguồn gửi file.
+3. Nếu cửa sổ không mở, cài Microsoft Edge WebView2 Runtime.
+   Nếu có file WebView2Loader.dll, để nó nằm cùng thư mục với FW Deck.exe.
+
+Công cụ nạp firmware (esptool, pyocd, openocd, nrfjprog...) cần cài riêng trên máy.
