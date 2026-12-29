@@ -19,17 +19,20 @@ jobs:
   build:
     name: Build ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    # Apple Silicon is cross-compiled on an Intel Mac: GitHub often has no free arm64 runner.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: Mac-arm64, os: macos-15, bundle: app }
-          - { name: Mac-x64, os: macos-15-intel, bundle: app }
-          - { name: Windows-x64, os: windows-latest, bundle: nsis }
+          - { name: Mac-arm64, os: macos-15-intel, bundle: app, target: aarch64-apple-darwin }
+          - { name: Mac-x64, os: macos-15-intel, bundle: app, target: x86_64-apple-darwin }
+          - { name: Windows-x64, os: windows-latest, bundle: nsis, target: x86_64-pc-windows-msvc }
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -55,14 +58,14 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundle }} --config '{"bundle":{"createUpdaterArtifacts":true}}'
+        run: npx --yes @tauri-apps/cli@2 build --target ${{ matrix.target }} --bundles ${{ matrix.bundle }} --config '{"bundle":{"createUpdaterArtifacts":true}}'
 
       # Fixed names, so the README links and latest.json stay the same every release.
       - name: Collect files (macOS)
         if: runner.os == 'macOS'
         run: |
           mkdir out
-          cd target/release/bundle/macos
+          cd target/${{ matrix.target }}/release/bundle/macos
           ditto -c -k --keepParent "FW Deck.app" "$GITHUB_WORKSPACE/fwdeck/rust/out/FW-Deck-${{ matrix.name }}.zip"
           cp "FW Deck.app.tar.gz" "$GITHUB_WORKSPACE/fwdeck/rust/out/FW-Deck-${{ matrix.name }}.app.tar.gz"
           cp "FW Deck.app.tar.gz.sig" "$GITHUB_WORKSPACE/fwdeck/rust/out/FW-Deck-${{ matrix.name }}.app.tar.gz.sig"
@@ -72,8 +75,8 @@ jobs:
         shell: bash
         run: |
           mkdir out
-          cp target/release/bundle/nsis/*-setup.exe "out/FW-Deck-${{ matrix.name }}-setup.exe"
-          cp target/release/bundle/nsis/*-setup.exe.sig "out/FW-Deck-${{ matrix.name }}-setup.exe.sig"
+          cp target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe "out/FW-Deck-${{ matrix.name }}-setup.exe"
+          cp target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe.sig "out/FW-Deck-${{ matrix.name }}-setup.exe.sig"
 
       - uses: actions/upload-artifact@v4
         with:
