@@ -38,7 +38,7 @@ pub struct AutoReply {
 
 fn compile(rule: Rule) -> Result<(Rule, Option<Regex>)> {
     if rule.pattern.is_empty() {
-        return err("Chuỗi cần tìm không được để trống");
+        return err("The text to look for cannot be empty");
     }
     let regex = if rule.regex {
         Some(Regex::new(&rule.pattern).map_err(|e| format!("Regex sai: {} ({e})", rule.pattern))?)
@@ -94,7 +94,7 @@ impl AutoReply {
             }
             if times.len() >= BURST {
                 rule.enabled = false;
-                notices.push(format!("Đã tắt luật “{}” vì lặp liên tục", rule.pattern));
+                notices.push(format!("Turned off rule “{}” because it kept repeating", rule.pattern));
                 continue;
             }
             times.push_back(now);

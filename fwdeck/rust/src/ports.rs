@@ -56,7 +56,7 @@ impl Sink {
         };
         match handle.lock().unwrap().as_mut() {
             Some(port) => port.write_all(data.as_bytes()).map_err(|e| e.to_string()),
-            None => err("Cổng đang mất kết nối"),
+            None => err("The port is disconnected"),
         }
     }
 
@@ -65,9 +65,9 @@ impl Sink {
         self.events.publish(&self.port, line, "line");
         let (replies, notices) = self.replies.check(&self.port, line, now());
         for reply in replies {
-            self.status(&format!("🤖 Tự gửi: {reply}"));
+            self.status(&format!("🤖 Auto-sent: {reply}"));
             if let Err(e) = self.write(&format!("{reply}\r\n")) {
-                self.status(&format!("Không gửi được: {e}"));
+                self.status(&format!("Could not send: {e}"));
             }
         }
         for notice in notices {
@@ -100,7 +100,7 @@ fn open_port(port: &str, baud: u32) -> Result<(Box<dyn SerialPort>, Box<dyn Seri
     let mut writer = serialport::new(port, baud)
         .timeout(Duration::from_millis(100))
         .open()
-        .map_err(|e| format!("Không mở được {port}: {e}"))?;
+        .map_err(|e| format!("Could not open {port}: {e}"))?;
     // Keep DTR/RTS low so opening the monitor does not reset the board.
     let _ = writer.write_data_terminal_ready(false);
     let _ = writer.write_request_to_send(false);
@@ -129,7 +129,7 @@ fn read_loop(sink: Sink, baud: u32, mut reader: Box<dyn SerialPort>, stop: Arc<A
                 if stop.load(Ordering::SeqCst) {
                     break;
                 }
-                sink.status("Mất kết nối, đang chờ thiết bị cắm lại…");
+                sink.status("Disconnected, waiting for the device to be plugged in again…");
                 let handle = sink.handle.as_ref().expect("real port");
                 handle.lock().unwrap().take();
                 loop {
@@ -140,7 +140,7 @@ fn read_loop(sink: Sink, baud: u32, mut reader: Box<dyn SerialPort>, stop: Arc<A
                     if let Ok((new_reader, writer)) = open_port(&sink.port, baud) {
                         reader = new_reader;
                         *handle.lock().unwrap() = Some(writer);
-                        sink.status("Đã kết nối lại");
+                        sink.status("Reconnected");
                         break;
                     }
                 }
@@ -207,7 +207,7 @@ impl Ports {
             let (sink, stop) = (sink.clone(), stop.clone());
             std::thread::spawn(move || read_loop(sink, baud, reader, stop))
         };
-        sink.status(&format!("Đã mở {port} @ {baud}"));
+        sink.status(&format!("Opened {port} @ {baud}"));
         sessions.insert(port.into(), Session { baud, stop, sink, thread: Some(thread) });
         Ok(())
     }
@@ -217,7 +217,7 @@ impl Ports {
         let session = self.sessions.lock().unwrap().remove(port)?;
         let baud = session.baud;
         session.close();
-        self.events.publish(port, &format!("Đã đóng {port}"), "status");
+        self.events.publish(port, &format!("Closed {port}"), "status");
         Some(baud)
     }
 
@@ -229,7 +229,7 @@ impl Ports {
     }
 
     fn sink(&self, port: &str) -> Result<Sink> {
-        self.sessions.lock().unwrap().get(port).map(|s| s.sink.clone()).ok_or_else(|| "Cổng chưa mở".into())
+        self.sessions.lock().unwrap().get(port).map(|s| s.sink.clone()).ok_or_else(|| "The port is not open".into())
     }
 
     pub fn send(&self, port: &str, data: &str) -> Result<()> {
@@ -243,7 +243,7 @@ impl Ports {
             return Ok(());
         };
         let mut guard = handle.lock().unwrap();
-        let serial = guard.as_mut().ok_or("Cổng đang mất kết nối")?;
+        let serial = guard.as_mut().ok_or("The port is disconnected")?;
         let fail = |e: serialport::Error| e.to_string();
         serial.write_data_terminal_ready(false).map_err(fail)?;
         serial.write_request_to_send(true).map_err(fail)?;
@@ -263,7 +263,7 @@ impl Ports {
                 })
             })
             .collect();
-        found.push(json!({"port": "demo", "label": "Thiết bị giả lập (thử giao diện)", "usb": false,
+        found.push(json!({"port": "demo", "label": "Simulated device (try the interface)", "usb": false,
                           "id": "", "open": open.iter().any(|p| p == "demo"), "owner": null}));
         found
     }
@@ -286,8 +286,8 @@ pub fn usb_ports() -> Vec<UsbPort> {
             SerialPortType::UsbPort(usb) => {
                 let known = match usb.vid {
                     0x303A => Some("Espressif (USB native)"),
-                    0x10C4 => Some("CP210x (thường là board ESP)"),
-                    0x1A86 => Some("CH340 (thường là board ESP/Arduino)"),
+                    0x10C4 => Some("CP210x (usually an ESP board)"),
+                    0x1A86 => Some("CH340 (usually an ESP or Arduino board)"),
                     0x0403 => Some("FTDI"),
                     0x1366 => Some("SEGGER J-Link (nRF DK)"),
                     0x0483 => Some("STMicroelectronics (ST-Link)"),

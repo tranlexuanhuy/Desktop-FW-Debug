@@ -20,7 +20,7 @@ function makeSplitters() {
       // A size saved in a bigger window must not push the neighbour off screen.
       if (saved) resize(saved.next ? items[i + 1] : a, Math.min(saved.size, (row ? innerWidth : innerHeight) * 0.7));
 
-      const grip = el("div", { className: "rz " + (row ? "rz-x" : "rz-y"), title: "Kéo để chỉnh cỡ · nhấp đúp để đặt lại" });
+      const grip = el("div", { className: "rz " + (row ? "rz-x" : "rz-y"), title: "Drag to resize · double-click to reset" });
       let drag = null;
       grip.onpointerdown = (down) => {
         // Hidden cards can appear later, so pick the neighbour when the drag starts.
@@ -73,7 +73,7 @@ function makeCollapsers() {
     const paint = () => {
       const hidden = column.classList.toggle("collapsed", folded.has(id));
       button.textContent = hidden ? "»" : "«";
-      button.title = hidden ? "Hiện cột (⌘B)" : "Ẩn cột (⌘B)";
+      button.title = hidden ? "Show sidebar (⌘B)" : "Hide sidebar (⌘B)";
     };
     button.onclick = () => {
       if (!folded.delete(id)) folded.add(id);

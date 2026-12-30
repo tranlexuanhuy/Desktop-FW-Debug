@@ -11,7 +11,7 @@ async function showSizes(info) {
   try {
     ({ history } = await api("/api/size/history", { dir: info.dir, elf: info.elf.id }));
   } catch (error) {
-    return notify("⚠ Không đọc được dung lượng: " + error.message);
+    return notify("⚠ Could not read the size: " + error.message);
   }
   if (current?.dir !== info.dir || !history.length) return;
   card.hidden = false;
@@ -30,7 +30,7 @@ async function showSizes(info) {
   const rows = history.map((h, i) => {
     const before = history[i - 1];
     return el("tr", {},
-      el("td", { textContent: new Date(h.time * 1000).toLocaleString("vi-VN") }),
+      el("td", { textContent: new Date(h.time * 1000).toLocaleString() }),
       el("td", { textContent: kb(h.flash) }), delta(h.flash, before?.flash),
       el("td", { textContent: kb(h.ram) }), delta(h.ram, before?.ram));
   });
@@ -50,8 +50,8 @@ function productionSummary() {
   const method = catalog.methods[$("#f-method").value];
   const list = files.length
     ? files.map((f) => `  ${f.name}${f.name.endsWith(".bin") ? " @ " + f.address : ""}`).join("\n")
-    : "  (chưa có file, bấm “Đổi file…”)";
-  return `Chip: ${chip.label}\nCách nạp: ${method.label}\nFile:\n${list}`;
+    : "  (no files yet, press “Change files…”)";
+  return `Chip: ${chip.label}\nMethod: ${method.label}\nFiles:\n${list}`;
 }
 
 let lastStatus = { armed: false };
@@ -64,7 +64,7 @@ function renderProduction(s) {
   $("#m-stop").disabled = !s.armed;
   $("#m-next").hidden = !s.armed || s.auto;
   $("#m-next").disabled = Boolean(s.busy);
-  $("#m-state").textContent = s.busy ? `Đang nạp ${s.busy}… đừng rút board` : s.armed ? (s.auto ? "Chờ cắm board…" : "Sẵn sàng") : "Chưa chạy";
+  $("#m-state").textContent = s.busy ? `Flashing ${s.busy}… do not unplug the board` : s.armed ? (s.auto ? "Waiting for a board…" : "Ready") : "Not started";
   if (!s.armed) $("#m-config").textContent = productionSummary();
   $("#m-rows").replaceChildren(...[...s.rows].reverse().map((r) => el("tr", {},
     el("td", { textContent: r.time.slice(11) }),
@@ -81,8 +81,8 @@ async function pollProduction() {
 }
 
 $("#m-start").onclick = async () => {
-  if (!files.length) return notify("⚠ Thêm file ở tab Nạp firmware trước");
-  if (!(await ask("Bắt đầu nạp hàng loạt?\n\n" + productionSummary() + "\n\nMọi board cắm vào sau đây sẽ bị ghi đè firmware.", { danger: true }))) return;
+  if (!files.length) return notify("⚠ Add files in the Flash tab first");
+  if (!(await ask("Start batch flashing?\n\n" + productionSummary() + "\n\nEvery board plugged in from now on will have its firmware overwritten.", { danger: true }))) return;
   $("#m-log").replaceChildren();
   attempt(api("/api/production/start", flashBody("flash")).then(renderProduction));
 };
@@ -94,10 +94,10 @@ $("#m-csv").onclick = () => attempt(api("/api/production/csv").then((d) => downl
 // --------------------------------------------------------------------- OTA
 
 const OTA_TEXT = {
-  arduino: ["IP hoặc tên .local", "192.168.1.42", "Firmware trên thiết bị phải gọi ArduinoOTA.handle(). Dùng file firmware.bin."],
-  http: ["URL", "http://192.168.1.42/update", "Gửi file bằng form upload. Tên field phải khớp code trên thiết bị. Mật khẩu dạng user:password."],
-  ble: ["Tên / địa chỉ BLE", "Zephyr", "Thiết bị cần MCUboot và SMP over BLE. Dùng file .bin đã ký (zephyr.signed.bin). Image mới chạy thử, chạy tốt thì bấm Confirm."],
-  udp: ["IP", "192.168.1.42", "Thiết bị cần MCUboot và SMP over UDP. Dùng file .bin đã ký."],
+  arduino: ["IP or .local name", "192.168.1.42", "The firmware on the device must call ArduinoOTA.handle(). Use the firmware.bin file."],
+  http: ["URL", "http://192.168.1.42/update", "Sends the file as a form upload. The field name must match the code on the device. Password format: user:password."],
+  ble: ["BLE name / address", "Zephyr", "The device needs MCUboot and SMP over BLE. Use the signed .bin file (zephyr.signed.bin). The new image runs as a trial; if it works, press Confirm."],
+  udp: ["IP", "192.168.1.42", "The device needs MCUboot and SMP over UDP. Use the signed .bin file."],
 };
 let otaInfo;
 let otaFile = null;
@@ -114,7 +114,7 @@ function chooseOta() {
   $("#o-field-box").hidden = method !== "http";
   $("#o-smp").hidden = !["ble", "udp"].includes(method);
   const tool = otaInfo.available[method];
-  $("#o-missing").textContent = tool.installed ? "" : "Chưa có công cụ: " + tool.hint;
+  $("#o-missing").textContent = tool.installed ? "" : "Tool missing: " + tool.hint;
 }
 
 function runOta(action) {
@@ -131,23 +131,23 @@ $("#o-method").onchange = chooseOta;
 $("#o-file").onchange = (e) => {
   const file = e.target.files[0];
   otaFile = null;
-  if (file) attempt(upload(file).then((info) => { otaFile = info.id; notify("Đã chọn " + info.name); }));
+  if (file) attempt(upload(file).then((info) => { otaFile = info.id; notify("Selected " + info.name); }));
 };
 $("#o-upload").onclick = () => {
-  if (!otaFile) return notify("⚠ Chọn file firmware trước");
+  if (!otaFile) return notify("⚠ Choose a firmware file first");
   runOta("upload");
 };
 $("#o-state").onclick = () => runOta("state");
 $("#o-confirm").onclick = async () => {
-  if (await ask("Confirm image đang chạy? Sau đó MCUboot không quay lại bản cũ nữa.", { danger: true })) runOta("confirm");
+  if (await ask("Confirm the running image? After this MCUboot will not roll back to the old version.", { danger: true })) runOta("confirm");
 };
 $("#o-stop").onclick = () => attempt(api("/api/stop", { channel: "ota" }));
 $("#o-discover").onclick = () => {
-  notify("Đang tìm trong 3 giây…");
+  notify("Searching for 3 seconds…");
   attempt(api("/api/ota/discover", {}).then(({ hosts }) => {
     $("#o-hosts").replaceChildren(...hosts.map((h) => option(h, h)));
     if (hosts.length) $("#o-target").value = hosts[0];
-    notify(hosts.length ? "Tìm thấy: " + hosts.join(", ") : "Không thấy thiết bị ArduinoOTA nào");
+    notify(hosts.length ? "Found: " + hosts.join(", ") : "No ArduinoOTA device found");
   }));
 };
 
@@ -157,9 +157,9 @@ let rules = [];
 
 function renderRules() {
   $("#r-rows").replaceChildren(...rules.map((rule) => {
-    const enabled = el("input", { type: "checkbox", checked: rule.enabled, title: "Bật / tắt" });
-    const pattern = el("input", { value: rule.pattern, placeholder: "khi thấy… (vd login:)" });
-    const reply = el("input", { value: rule.reply, placeholder: "thì gửi… (vd admin)" });
+    const enabled = el("input", { type: "checkbox", checked: rule.enabled, title: "On / off" });
+    const pattern = el("input", { value: rule.pattern, placeholder: "when you see… (e.g. login:)" });
+    const reply = el("input", { value: rule.reply, placeholder: "send… (e.g. admin)" });
     const regex = el("input", { type: "checkbox", checked: rule.regex });
     enabled.onchange = () => (rule.enabled = enabled.checked);
     pattern.oninput = () => (rule.pattern = pattern.value);
@@ -169,7 +169,7 @@ function renderRules() {
       el("label", {}, regex, " regex"),
       el("button", { textContent: "✕", onclick: () => { rules = rules.filter((r) => r !== rule); renderRules(); } }));
   }));
-  if (!rules.length) $("#r-rows").append(el("p", { className: "hint", textContent: "Chưa có luật nào." }));
+  if (!rules.length) $("#r-rows").append(el("p", { className: "hint", textContent: "No rules yet." }));
 }
 
 const newRule = () => ({ pattern: "", reply: "", regex: false, enabled: true });
@@ -182,7 +182,7 @@ $("#r-add").onclick = () => { rules.push(newRule()); renderRules(); };
 $("#r-cancel").onclick = () => $("#rules").close();
 $("#r-save").onclick = () => attempt(api("/api/autoreply", { rules: rules.filter((r) => r.pattern) }).then(() => {
   $("#rules").close();
-  notify("Đã lưu luật tự trả lời");
+  notify("Auto-reply rules saved");
 }));
 
 function startTools() {

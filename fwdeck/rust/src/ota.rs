@@ -24,13 +24,13 @@ pub fn info() -> Value {
     json!({
         "methods": {
             "arduino": "WiFi: ArduinoOTA (ESP32 / ESP8266)",
-            "http": "WiFi: HTTP upload (trang /update trên thiết bị)",
+            "http": "WiFi: HTTP upload (the /update page on the device)",
             "ble": "BLE: MCUboot SMP (nRF / Zephyr)",
-            "udp": "WiFi/Ethernet: MCUboot SMP qua UDP",
+            "udp": "WiFi/Ethernet: MCUboot SMP over UDP",
         },
         "available": {
-            "arduino": {"installed": find_espota().is_some(), "hint": "Cài Arduino-ESP32 qua PlatformIO hoặc Arduino IDE"},
-            "http": {"installed": find_tool("curl").is_some(), "hint": "Cần curl"},
+            "arduino": {"installed": find_espota().is_some(), "hint": "Install Arduino-ESP32 through PlatformIO or the Arduino IDE"},
+            "http": {"installed": find_tool("curl").is_some(), "hint": "curl is required"},
             "ble": {"installed": smp, "hint": "pipx install smpmgr"},
             "udp": {"installed": smp, "hint": "pipx install smpmgr"},
         }
@@ -41,7 +41,7 @@ fn target(value: &str, label: &str) -> Result<String> {
     let value = value.trim();
     let allowed = Regex::new(r"^[\w.:\- ]+$").expect("valid pattern");
     if value.starts_with('-') || !allowed.is_match(value) {
-        return err(format!("Nhập {label} hợp lệ"));
+        return err(format!("Enter a valid {label}"));
     }
     Ok(value.to_string())
 }
@@ -63,22 +63,22 @@ fn strings(items: &[&str]) -> Vec<String> {
 /// Return the argv for one OTA operation.
 pub fn build_command(r: &Request) -> Result<Vec<String>> {
     if !["arduino", "http", "ble", "udp"].contains(&r.method) {
-        return err("Chọn cách OTA");
+        return err("Choose an OTA method");
     }
     let path = match (r.action, r.path) {
-        ("upload", None) => return err("Chọn file firmware"),
+        ("upload", None) => return err("Choose a firmware file"),
         (_, path) => path.unwrap_or(""),
     };
     match r.method {
         "arduino" => {
-            let espota = find_espota().ok_or("Không tìm thấy espota.py")?;
+            let espota = find_espota().ok_or("espota.py not found")?;
             if r.action != "upload" {
-                return err("ArduinoOTA chỉ hỗ trợ upload");
+                return err("ArduinoOTA only supports upload");
             }
             // On Windows "python3" is usually the Microsoft Store stub.
             let name = if cfg!(windows) { "python" } else { "python3" };
             let python = find_tool(name).unwrap_or_else(|| name.into());
-            let ip = target(r.target, "địa chỉ IP")?;
+            let ip = target(r.target, "IP address")?;
             let mut cmd = strings(&[&python, &espota, "-i", &ip, "-p", &r.port.to_string(), "-f", path, "-r"]);
             if !r.password.is_empty() {
                 cmd.extend(strings(&["-a", r.password]));
@@ -88,16 +88,16 @@ pub fn build_command(r: &Request) -> Result<Vec<String>> {
         "http" => {
             let url = r.target.trim();
             if !Regex::new(r"^https?://\S+$").expect("valid pattern").is_match(url) {
-                return err("Nhập URL dạng http://192.168.1.42/update");
+                return err("Enter a URL such as http://192.168.1.42/update");
             }
             if r.action != "upload" {
-                return err("HTTP chỉ hỗ trợ upload");
+                return err("HTTP only supports upload");
             }
             if r.field.is_empty() || !r.field.chars().all(|c| c.is_alphanumeric() || c == '_') {
-                return err("Tên field chỉ gồm chữ và số");
+                return err("The field name may only contain letters and digits");
             }
             if path.contains('"') {
-                return err("Đường dẫn file không được chứa dấu nháy kép");
+                return err("The file path must not contain double quotes");
             }
             let curl = find_tool("curl").unwrap_or_else(|| "curl".into());
             let mut cmd = strings(&[&curl, "--fail", "--show-error", "--progress-bar", "--connect-timeout", "10"]);
@@ -108,15 +108,15 @@ pub fn build_command(r: &Request) -> Result<Vec<String>> {
             Ok(cmd)
         }
         _ => {
-            let smpmgr = find_tool("smpmgr").ok_or("Chưa cài smpmgr. Chạy: pipx install smpmgr")?;
-            let (flag, label) = if r.method == "ble" { ("--ble", "tên hoặc địa chỉ BLE") } else { ("--ip", "địa chỉ IP") };
+            let smpmgr = find_tool("smpmgr").ok_or("smpmgr is not installed. Run: pipx install smpmgr")?;
+            let (flag, label) = if r.method == "ble" { ("--ble", "BLE name or address") } else { ("--ip", "IP address") };
             let mut cmd = strings(&[&smpmgr, flag, &target(r.target, label)?, "--timeout", "10"]);
             cmd.extend(match r.action {
                 // No --confirm: MCUboot reverts if the new image does not boot well.
                 "upload" => strings(&["upgrade", path]),
                 "state" => strings(&["image", "state-read"]),
                 "confirm" => strings(&["image", "state-write", "--confirm"]),
-                _ => return err("Thao tác không hợp lệ"),
+                _ => return err("Invalid action"),
             });
             Ok(cmd)
         }
@@ -134,7 +134,7 @@ pub fn parse_browse(output: &str) -> Vec<String> {
 
 /// Find ArduinoOTA devices announced on the local network.
 pub fn discover() -> Result<Vec<String>> {
-    let tool = find_tool("dns-sd").ok_or("Tìm thiết bị cần dns-sd (có sẵn trên macOS; Windows cần Bonjour). Hãy nhập IP.")?;
+    let tool = find_tool("dns-sd").ok_or("Discovery needs dns-sd (built into macOS; Windows needs Bonjour). Enter the IP instead.")?;
     // dns-sd never exits by itself, so collect output for a moment and stop it.
     let mut child = io(util::command(&tool)
         .args(["-B", "_arduino._tcp", "local"])
@@ -142,7 +142,7 @@ pub fn discover() -> Result<Vec<String>> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn())?;
-    let mut stdout = child.stdout.take().ok_or("Không đọc được dns-sd")?;
+    let mut stdout = child.stdout.take().ok_or("Could not read from dns-sd")?;
     let reader = std::thread::spawn(move || {
         let mut out = String::new();
         let _ = stdout.read_to_string(&mut out);

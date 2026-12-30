@@ -259,7 +259,7 @@ aside { width: var(--side, 196px); }
 .dock-count { padding: 0 8px; font-size: 11.5px; }
 .pane.chart-on .dock-head { display: flex; }
 .pane.chart-on > .macros { display: none; }
-.pane.chart-on .pane-bar > button[title="Tạm dừng cuộn log"] { display: none; }
+.pane.chart-on .pane-bar > button[title="Pause log scrolling"] { display: none; }
 /* time, level and text in columns, as in a logger */
 .pane.chart-on .log > div { position: relative; padding-left: 92px; cursor: pointer; }
 .pane.chart-on .log > div:hover { background: var(--raised); }

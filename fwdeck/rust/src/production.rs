@@ -145,7 +145,7 @@ impl Batch {
         chips::build_commands(chip_key, method, "flash", probe_port, files, baud)?;
         let warnings = chips::check_files(chip, files);
         if !warnings.is_empty() {
-            return err(format!("Sửa cảnh báo trước khi nạp hàng loạt: {}", warnings.join("; ")));
+            return err(format!("Fix the warnings before batch flashing: {}", warnings.join("; ")));
         }
         // Snapshot the firmware so a rebuild cannot change it halfway through.
         let snapshot = self.folder.join("batch").join(timestamp("%Y%m%d-%H%M%S"));
@@ -157,7 +157,7 @@ impl Batch {
             io(std::fs::copy(&item.path, &path))?;
             frozen.push(Firmware { path: path.to_string_lossy().into_owned(), ..item.clone() });
         }
-        let main = frozen.iter().max_by_key(|f| f.size).ok_or("Chưa thêm file firmware")?;
+        let main = frozen.iter().max_by_key(|f| f.size).ok_or("No firmware file added")?;
         Ok(Config {
             chip: chip_key.into(),
             method: method.into(),
@@ -172,7 +172,7 @@ impl Batch {
         {
             let state = self.state.lock().unwrap();
             if state.armed || !state.busy.is_empty() {
-                return err("Đợt nạp đang chạy");
+                return err("A batch is already running");
             }
         }
         let config = self.prepare(chip, method, files, baud)?;
@@ -189,11 +189,11 @@ impl Batch {
             state.run_id
         };
         let hint = if auto {
-            "Cắm board vào để nạp. Board đang cắm sẵn được bỏ qua."
+            "Plug in a board to flash it. Boards already plugged in are skipped."
         } else {
-            "Gắn debugger vào board rồi bấm “Nạp board này”."
+            "Attach the debugger to a board, then press “Flash this board”."
         };
-        self.bench.log(&format!("Bắt đầu. {hint}"), "status");
+        self.bench.log(&format!("Started. {hint}"), "status");
         let batch = self.clone();
         std::thread::spawn(move || batch.watch(run_id, ignored));
         Ok(())
@@ -211,10 +211,10 @@ impl Batch {
     pub fn next(&self) -> Result<()> {
         let mut state = self.state.lock().unwrap();
         if !state.armed || state.config.as_ref().is_none_or(Config::auto) {
-            return err("Chưa bắt đầu đợt nạp qua debugger");
+            return err("No debugger batch has been started");
         }
         if !state.busy.is_empty() {
-            return err("Đang nạp board trước");
+            return err("The previous board is still being flashed");
         }
         state.manual = true;
         Ok(())
@@ -242,7 +242,7 @@ impl Batch {
                 }
                 if now() - state.last_poll > UI_TIMEOUT {
                     drop(state);
-                    self.stop("Tự dừng vì trang FW Deck đã đóng");
+                    self.stop("Stopped automatically because the FW Deck page was closed");
                     return;
                 }
                 let auto = state.config.as_ref().is_some_and(Config::auto);
@@ -291,9 +291,9 @@ impl Batch {
         let done = !device_id.is_empty()
             && self.state.lock().unwrap().rows.iter().any(|r| r.device_id == device_id && r.result == "PASS");
         if done {
-            self.bench.log(&format!("{device_id} đã nạp rồi, bỏ qua"), "status");
+            self.bench.log(&format!("{device_id} was already flashed, skipping"), "status");
         } else {
-            self.bench.log(&format!("Đang nạp {label} {device_id}"), "cmd");
+            self.bench.log(&format!("Flashing {label} {device_id}"), "cmd");
             let ok = match chips::build_commands(&config.chip, &config.method, "flash", port.unwrap_or(""), &config.files, config.baud) {
                 Ok(commands) => commands.iter().all(|command| {
                     let (ok, output) = self.bench.run(command);
@@ -341,12 +341,12 @@ impl Batch {
             writeln!(file, "{line}")
         });
         if let Err(e) = written {
-            self.bench.log(&format!("Không ghi được CSV: {e}"), "fail");
+            self.bench.log(&format!("Could not write the CSV: {e}"), "fail");
         }
         let mark = if ok { "✓ PASS" } else { "✗ FAIL" };
         let who = if device_id.is_empty() { port } else { device_id };
         self.bench.log(
-            &format!("{mark} {who} ({}s). Rút board ra, cắm board tiếp theo.", row.seconds),
+            &format!("{mark} {who} ({}s). Unplug the board and plug in the next one.", row.seconds),
             if ok { "ok" } else { "fail" },
         );
         self.state.lock().unwrap().rows.push(row);

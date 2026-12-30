@@ -1,43 +1,62 @@
 # FW Deck
 
-Công cụ chạy trên máy cho firmware engineer: serial monitor nhiều khung, nạp firmware, nạp hàng loạt, OTA, chia phân vùng, giải mã crash. Hỗ trợ ESP32, nRF, STM32, RP2040 và board Linux (SSH).
+A desktop tool for firmware engineers. It brings a multi-pane serial monitor, flashing, batch production flashing, OTA updates, partition planning, crash decoding and Linux board deployment over SSH into one app. It supports ESP32, nRF, STM32, RP2040 and Linux boards.
 
-## Tải về
+Everything runs on your computer. The app's own server listens on `127.0.0.1` only. The only network traffic is what you start yourself (SSH to a board, a Git download, OTA) plus the check for a new version.
 
-Vào trang [Releases](https://github.com/tranlexuanhuy/Desktop-FW-Debug/releases/latest) và tải file đúng với máy của bạn:
+## Features
 
-| Máy | File |
+| Tab | What it does |
 |---|---|
-| Mac chip Apple (M1, M2, M3, M4) | [FW-Deck-Mac-arm64.zip](https://github.com/tranlexuanhuy/Desktop-FW-Debug/releases/latest/download/FW-Deck-Mac-arm64.zip) |
-| Mac chip Intel | [FW-Deck-Mac-x64.zip](https://github.com/tranlexuanhuy/Desktop-FW-Debug/releases/latest/download/FW-Deck-Mac-x64.zip) |
+| Project | Pick a PlatformIO, ESP-IDF, Zephyr, Makefile or CubeMX project. FW Deck finds the firmware files and flash addresses, then builds and flashes them. It also tracks Flash and RAM size across builds. |
+| Terminal | Serial monitor with several panes, colour by log level, regex filter, auto-reconnect and hints for common errors. It can chart values such as `temp=27.4`, plot a power profile, and send saved commands. Auto-reply sends a text when it sees another in the log. A full terminal (vi, top, Ctrl+C) is built in. |
+| Linux | Choose a project folder or paste a Git link. FW Deck detects how to build, deploy, run and log it. Enter the board's IP, user and SSH port, then press Build, Deploy, Run or Log. It shows the Output, the board log (`journalctl`, `dmesg`) and an SSH terminal side by side, and it can install an SSH key for you. |
+| Flash | Drop `.bin`, `.hex`, `.elf` or `.uf2` files. FW Deck fills in addresses and warns about the wrong chip, wrong offset or overlapping files. |
+| Production | Batch flashing. ESP boards flash as soon as you plug them in. For nRF and STM32, press one button per board. It logs the MAC or UID and PASS or FAIL to a CSV file and skips boards that already passed. |
+| OTA | ArduinoOTA, HTTP upload, and MCUboot SMP over BLE or UDP. |
+| Partitions | Design an ESP `partitions.csv`, or a linker `MEMORY` block for nRF, STM32 and RP2040. FW Deck checks alignment and sector boundaries. |
+| Debug | Turn an ESP Backtrace or a Cortex-M PC, LR and CFSR into function names and line numbers. Show Flash and RAM use from an `.elf` file. Includes a hex calculator. |
+
+Press `⌘K` (`Ctrl+K` on Windows) to search ports, projects and commands.
+
+## Download
+
+Open the [Releases](https://github.com/tranlexuanhuy/Desktop-FW-Debug/releases/latest) page and download the file for your computer:
+
+| Computer | File |
+|---|---|
+| Mac with Apple silicon (M1, M2, M3, M4) | [FW-Deck-Mac-arm64.zip](https://github.com/tranlexuanhuy/Desktop-FW-Debug/releases/latest/download/FW-Deck-Mac-arm64.zip) |
+| Mac with an Intel chip | [FW-Deck-Mac-x64.zip](https://github.com/tranlexuanhuy/Desktop-FW-Debug/releases/latest/download/FW-Deck-Mac-x64.zip) |
 | Windows 10/11 (64-bit) | [FW-Deck-Windows-x64-setup.exe](https://github.com/tranlexuanhuy/Desktop-FW-Debug/releases/latest/download/FW-Deck-Windows-x64-setup.exe) |
 
-Không biết Mac của bạn dùng chip nào: bấm  → About This Mac, xem dòng "Chip".
+Not sure which chip your Mac has? Open the Apple menu, choose **About This Mac** and read the "Chip" line.
 
-### Cài trên Mac
+### Install on Mac
 
-1. Giải nén, kéo `FW Deck.app` vào thư mục `Applications`.
-2. App chưa ký số, nên macOS sẽ chặn lần mở đầu. Mở Terminal và chạy:
+1. Unzip the file and drag `FW Deck.app` into the `Applications` folder.
+2. The app is not code-signed yet, so macOS blocks the first launch. Open Terminal and run:
    ```bash
    xattr -cr "/Applications/FW Deck.app"
    ```
-3. Mở `FW Deck` bình thường.
+3. Open `FW Deck` as usual.
 
-### Cài trên Windows
+### Install on Windows
 
-1. Chạy file `setup.exe` vừa tải. Nếu Windows hiện "Windows protected your PC", bấm **More info** rồi **Run anyway**.
-2. Mở `FW Deck` từ Start menu.
+1. Run the downloaded `setup.exe`. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**.
+2. Open `FW Deck` from the Start menu.
 
-### Cập nhật
+### Updates
 
-Từ bản 1.0.1, khi có bản mới, app hiện thanh thông báo. Bấm **Cập nhật** để tải và cài, hoặc **Để sau** để dùng tiếp bản đang có.
+From version 1.0.1, FW Deck checks for a new version when it starts. When one is available, a window opens in the middle of the screen. Click **Update now** to download and install it, or **Later** to keep working with the current version. Versions older than 1.1.1 show the offer as a bar at the top of the window instead.
 
-### Công cụ nạp cần cài riêng
+### Flashing tools you install yourself
 
-FW Deck gọi các công cụ nạp có sẵn trên máy, nên bạn cần cài thứ mình dùng: `esptool` (ESP32), `openocd` (STM32), `nrfjprog` hoặc `nrfutil` (nRF), `picotool` (RP2040)... Khi thiếu công cụ nào, app báo tên và cách cài.
+FW Deck runs the flashing tools that are already on your computer, so install the ones you need: `esptool` (ESP32), `openocd` or `st-flash` (STM32), `nrfjprog` or `nrfutil` (nRF), `picotool` (RP2040), `dfu-util` (USB DFU). When a tool is missing, the app tells you its name and how to install it.
 
-## Tự build
+The Linux tab needs `ssh`, `scp` and `tar` on your computer. Windows 10/11 includes them. The interactive terminals (the full terminal pane and the SSH terminal) are not available on Windows yet.
 
-Xem [fwdeck/rust/README.md](fwdeck/rust/README.md). Cần Rust 1.90 trở lên.
+## Build from source
 
-Mỗi lần đẩy tag dạng `v1.0.1` (khớp version trong `fwdeck/rust/Cargo.toml`), GitHub Actions tự build ba bản trên, ký bản cập nhật và đính vào Release (xem [.github/workflows/release.yml](.github/workflows/release.yml)).
+See [fwdeck/rust/README.md](fwdeck/rust/README.md). You need Rust 1.90 or newer.
+
+When a tag such as `v1.1.2` is pushed (it must match the version in `fwdeck/rust/Cargo.toml`), GitHub Actions builds the three downloads above, signs the update and attaches everything to a Release. See [.github/workflows/release.yml](.github/workflows/release.yml).

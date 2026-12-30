@@ -69,19 +69,19 @@ const LEVELS = [
 ];
 
 const TIPS = [
-  [/Brownout detector/i, "Sụt áp. Thử cáp USB khác, cấp nguồn ngoài, thêm tụ gần chân VCC."],
-  [/LoadProhibited|StoreProhibited/, "Truy cập con trỏ sai (thường là NULL). Dán Backtrace vào tab Debug."],
-  [/Stack canary|stack overflow/i, "Tràn stack. Tăng stack size của task/thread."],
-  [/Task watchdog|task_wdt/i, "Watchdog: một task chiếm CPU quá lâu. Thêm vTaskDelay hoặc chia nhỏ việc."],
-  [/invalid header: 0xffffffff/i, "Flash trống hoặc nạp sai offset bootloader. Kiểm tra địa chỉ ở tab Nạp firmware."],
-  [/nrfutil command `device` not found/i, "nrfutil thiếu lệnh device. Chạy: nrfutil install device"],
-  [/This chip is ESP\S+ not ESP/i, "Chip đang chọn khác chip thật trên board. Đổi ô Chip cho đúng, rồi kiểm tra lại địa chỉ bootloader."],
-  [/waiting for download/i, "Chip đang ở chế độ download. Thả nút BOOT rồi bấm Reset."],
-  [/Failed to connect to ESP/i, "Giữ nút BOOT, bấm EN/RESET, thả BOOT rồi nạp lại. Kiểm tra cáp có dây data."],
-  [/HardFault|Hard Fault/i, "HardFault. Dán PC, LR, CFSR vào tab Debug để giải mã."],
-  [/readback protection|APPROTECT|access port protection/i, "Chip bị khoá đọc. Với nRF dùng nút Recover (xoá sạch chip)."],
-  [/No ST-?Link|unable to find a matching CMSIS|No emulators? connected|open failed/i, "Không thấy debugger. Kiểm tra cáp, dây SWDIO/SWCLK/GND."],
-  [/Resource busy|port is busy/i, "Cổng đang bị chương trình khác giữ."],
+  [/Brownout detector/i, "Brownout. Try another USB cable, use an external supply, add a capacitor near VCC."],
+  [/LoadProhibited|StoreProhibited/, "Bad pointer access (usually NULL). Paste the Backtrace into the Debug tab."],
+  [/Stack canary|stack overflow/i, "Stack overflow. Increase the task/thread stack size."],
+  [/Task watchdog|task_wdt/i, "Watchdog: a task held the CPU too long. Add vTaskDelay or split the work."],
+  [/invalid header: 0xffffffff/i, "Flash is empty or the bootloader offset is wrong. Check the addresses in the Flash tab."],
+  [/nrfutil command `device` not found/i, "nrfutil is missing the device command. Run: nrfutil install device"],
+  [/This chip is ESP\S+ not ESP/i, "The selected chip differs from the real chip on the board. Change the Chip field, then check the bootloader address again."],
+  [/waiting for download/i, "The chip is in download mode. Release BOOT and press Reset."],
+  [/Failed to connect to ESP/i, "Hold BOOT, press EN/RESET, release BOOT, then flash again. Check the cable carries data."],
+  [/HardFault|Hard Fault/i, "HardFault. Paste PC, LR and CFSR into the Debug tab to decode them."],
+  [/readback protection|APPROTECT|access port protection/i, "The chip is read-protected. On nRF use the Recover button (erases the chip)."],
+  [/No ST-?Link|unable to find a matching CMSIS|No emulators? connected|open failed/i, "No debugger found. Check the cable and the SWDIO/SWCLK/GND wires."],
+  [/Resource busy|port is busy/i, "Another program is holding the port."],
 ];
 
 function classify(text) {
@@ -170,7 +170,7 @@ let presets = [];
 
 function fillPorts(select) {
   const wanted = select.value || select.dataset.want || "";
-  select.replaceChildren(el("option", { value: "", textContent: "— chọn cổng —" }));
+  select.replaceChildren(el("option", { value: "", textContent: "— choose a port —" }));
   for (const p of ports) {
     const busy = p.owner ? ` ⛔ ${p.owner}` : "";
     const name = p.port.replace("/dev/cu.", "");
@@ -185,7 +185,7 @@ async function refreshPorts() {
   ports = data.ports;
   const now = new Set(ports.map((p) => p.port));
   if (knownPorts) {
-    for (const p of ports) if (!knownPorts.has(p.port)) notify(`🔌 Vừa cắm: ${p.port} (${p.label})`);
+    for (const p of ports) if (!knownPorts.has(p.port)) notify(`🔌 Just plugged in: ${p.port} (${p.label})`);
   }
   knownPorts = now;
   renderDevices();
@@ -238,7 +238,7 @@ function buildPane(pane) {
   };
 
   const tipText = el("span");
-  const tipBox = el("div", { className: "tip", hidden: true }, tipText, button("✕", "Đóng", () => (tipBox.hidden = true)));
+  const tipBox = el("div", { className: "tip", hidden: true }, tipText, button("✕", "Close", () => (tipBox.hidden = true)));
   const showTip = (text) => { tipText.textContent = "💡 " + text; tipBox.hidden = false; };
 
   if (pane.type === "serial") {
@@ -248,19 +248,19 @@ function buildPane(pane) {
     const baud = el("select");
     const rates = BAUDS.includes(pane.baud) ? BAUDS : [...BAUDS, pane.baud];
     for (const b of rates) baud.append(el("option", { value: b, textContent: b }));
-    baud.append(el("option", { value: "other", textContent: "Khác…" }));
+    baud.append(el("option", { value: "other", textContent: "Other…" }));
     baud.value = pane.baud;
     view.connect = () =>
       attempt(api("/api/serial/open", { port: port.value, baud: Number(baud.value) }).then(() => view.setOpen(true)));
     view.setPort = (value) => { port.value = value; port.onchange(); };
-    const connect = button("Kết nối", "Mở / đóng cổng", () => {
-      if (!port.value) return notify("Chọn cổng trước");
+    const connect = button("Connect", "Open / close the port", () => {
+      if (!port.value) return notify("Choose a port first");
       if (view.isOpen) return attempt(api("/api/serial/close", { port: port.value }).then(() => view.setOpen(false)));
       view.connect();
     });
     view.setOpen = (open) => {
       view.isOpen = open;
-      connect.textContent = open ? "● Đang mở" : "Kết nối";
+      connect.textContent = open ? "● Open" : "Connect";
       connect.classList.toggle("on", open);
     };
     view.plot = makePlot();
@@ -293,23 +293,23 @@ function buildPane(pane) {
     view.screen = screen;
     view.raw = (bytes) => screen.write(bytes);
     view.clearRaw = () => screen.clear();
-    const full = button("⌨ Terminal", "Terminal đầy đủ: gõ trực tiếp, dùng được vi, top, Tab, Ctrl+C", () => {
+    const full = button("⌨ Terminal", "Full terminal: type directly, works with vi, top, Tab, Ctrl+C", () => {
       const on = full.classList.toggle("on");
       screen.node.hidden = !on;
       log.hidden = on;
       if (on) screen.focus();
     });
     bar.append(port, baud, connect, full,
-      button("Reset", "Reset board qua RTS", () => attempt(api("/api/serial/reset", { port: port.value }))));
+      button("Reset", "Reset the board through RTS", () => attempt(api("/api/serial/reset", { port: port.value }))));
   } else {
     const select = el("select");
-    const command = el("input", { value: pane.command || "", placeholder: "lệnh…", size: 28 });
-    const port = el("select", { className: "port-select", title: "Giá trị cho {port}" });
+    const command = el("input", { value: pane.command || "", placeholder: "command…", size: 28 });
+    const port = el("select", { className: "port-select", title: "Value for {port}" });
     port.dataset.want = pane.port || "";
     fillPorts(port);
-    const dir = el("input", { value: pane.dir || "", placeholder: "thư mục project {dir}", size: 18 });
+    const dir = el("input", { value: pane.dir || "", placeholder: "project folder {dir}", size: 18 });
     view.fillPresets = () => {
-      select.replaceChildren(el("option", { value: "", textContent: "★ Lệnh đã lưu" }),
+      select.replaceChildren(el("option", { value: "", textContent: "★ Saved commands" }),
         ...presets.map((p, i) => el("option", { value: i, textContent: p.name })));
     };
     view.fillPresets();
@@ -322,40 +322,40 @@ function buildPane(pane) {
     command.onchange = port.onchange = dir.onchange = remember;
     command.onkeydown = (e) => { if (e.key === "Enter") run(); };
     bar.append(select, command, port, dir,
-      button("▶ Chạy", "Chạy lệnh", run),
-      button("■", "Dừng", () => attempt(api("/api/stop", { channel: pane.channel }))),
-      button("★ Lưu", "Lưu lệnh này", async () => {
-        if (!command.value) return notify("Nhập lệnh trước");
-        const name = await askText("Tên cho lệnh này:");
+      button("▶ Run", "Run the command", run),
+      button("■", "Stop", () => attempt(api("/api/stop", { channel: pane.channel }))),
+      button("★ Save", "Save this command", async () => {
+        if (!command.value) return notify("Enter a command first");
+        const name = await askText("Name for this command:");
         if (!name) return;
         presets = [...presets.filter((p) => p.name !== name), { name, command: command.value }];
         attempt(api("/api/presets", { presets }).then(() => views.forEach((v) => v.fillPresets?.())));
       }),
-      button("🗑", "Xoá lệnh đang chọn", async () => {
+      button("🗑", "Delete the selected command", async () => {
         const index = select.value;
-        if (index === "" || !(await ask(`Xoá lệnh "${presets[index].name}"?`, { danger: true }))) return;
+        if (index === "" || !(await ask(`Delete the command "${presets[index].name}"?`, { danger: true }))) return;
         presets.splice(Number(index), 1);
         attempt(api("/api/presets", { presets }).then(() => views.forEach((v) => v.fillPresets?.())));
       }));
   }
 
-  const filter = el("input", { placeholder: "lọc (regex)", size: 10, className: "push" });
+  const filter = el("input", { placeholder: "filter (regex)", size: 10, className: "push" });
   filter.oninput = () => { view.filter = filter.value; $$(":scope > div", log).forEach(applyFilter); view.count?.(); };
-  const errors = button("Lỗi", "Chỉ hiện error / warning", () => {
+  const errors = button("Errors", "Show only errors / warnings", () => {
     view.errorsOnly = errors.classList.toggle("on");
     $$(":scope > div", log).forEach(applyFilter);
     view.count?.();
   });
-  const pause = button("⏸", "Tạm dừng cuộn log", () => {
+  const pause = button("⏸", "Pause log scrolling", () => {
     view.paused = pause.classList.toggle("on");
     if (!view.paused) view.held.splice(0).forEach((row) => append(log, row));
   });
   if (view.plot) {
-    const toggle = button("📈", "Đồ thị giá trị trong log (vd temp=27.4)", () => {
+    const toggle = button("📈", "Chart values from the log (e.g. temp=27.4)", () => {
       view.plot.node.hidden = !toggle.classList.toggle("on");
       view.plot.draw();
     });
-    const supply = button("⚡", "Đồ thị nguồn: điện áp / dòng điện", () => {
+    const supply = button("⚡", "Power chart: voltage / current", () => {
       const on = supply.classList.toggle("on");
       view.power.toggle(on);
       // With the chart open, filtering and scrolling belong to the log under it.
@@ -373,13 +373,13 @@ function buildPane(pane) {
     bar.append(filter, toggle, supply, errors, pause);
   } else bar.append(filter, errors, pause);
   bar.append(
-    button("⌫", "Xoá màn hình", () => { log.replaceChildren(); view.clearRaw?.(); }),
-    button("⤓", "Lưu log ra file", () => {
+    button("⌫", "Clear the screen", () => { log.replaceChildren(); view.clearRaw?.(); }),
+    button("⤓", "Save the log to a file", () => {
       const text = $$(":scope > div", log).map((r) => r.textContent).join("\n");
       download(`log-${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}.txt`, text);
     }),
-    button("⛶", "Phóng to / thu nhỏ", () => root.classList.toggle("max")),
-    button("✕", "Đóng khung", () => {
+    button("⛶", "Maximise / restore", () => root.classList.toggle("max")),
+    button("✕", "Close the pane", () => {
       if (pane.type === "serial" && view.isOpen && !panes.some((p) => p !== pane && p.port === pane.port))
         attempt(api("/api/serial/close", { port: pane.port }));
       panes = panes.filter((p) => p !== pane);
@@ -396,9 +396,9 @@ function buildPane(pane) {
     root.append(view.plot.node, body);
   } else root.append(log);
   if (pane.type === "serial") {
-    const input = el("input", { placeholder: "gửi xuống thiết bị… (↑ để lấy lại)" });
+    const input = el("input", { placeholder: "send to the device… (↑ for history)" });
     const ending = el("select");
-    for (const [label, value] of [["CRLF", "\r\n"], ["LF", "\n"], ["CR", "\r"], ["Không", ""]])
+    for (const [label, value] of [["CRLF", "\r\n"], ["LF", "\n"], ["CR", "\r"], ["None", ""]])
       ending.append(el("option", { value, textContent: label }));
     const sent = [];
     let at = 0;
@@ -412,8 +412,8 @@ function buildPane(pane) {
     root.append(makeMacros(input, (text) =>
       attempt(api("/api/serial/send", { port: pane.port, data: text + ending.value }))),
       el("div", { className: "send" }, input, ending,
-        ...[["Ctrl+C", "\x03", "Ngắt lệnh đang chạy"], ["Ctrl+D", "\x04", "Thoát / kết thúc nhập"],
-          ["Ctrl+Z", "\x1a", "Tạm dừng tiến trình"], ["Tab", "\t", "Gửi chữ đang gõ kèm Tab"], ["Esc", "\x1b", "Gửi Esc"]]
+        ...[["Ctrl+C", "\x03", "Interrupt the running command"], ["Ctrl+D", "\x04", "Exit / end of input"],
+          ["Ctrl+Z", "\x1a", "Suspend the process"], ["Tab", "\t", "Send the typed text with Tab"], ["Esc", "\x1b", "Send Esc"]]
           .map(([label, code, title]) => button(label, title, () => {
             const typed = code === "\t" ? input.value : "";
             if (typed) input.value = "";
@@ -464,12 +464,12 @@ const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 
 // Chart and log side by side on a wide pane, stacked on a narrow one.
 function makeSplitView(view, log) {
-  const handle = el("div", { className: "splitter", title: "Kéo để chỉnh · nhấp đúp để đặt lại" });
+  const handle = el("div", { className: "splitter", title: "Drag to resize · double-click to reset" });
   // The log sits in its own dock, with its tools above it while the chart is open.
   const tools = el("span", { className: "dock-tools" });
-  const follow = el("button", { textContent: "⤓ Tự cuộn", title: "Cuộn theo dòng mới nhất", className: "on" });
+  const follow = el("button", { textContent: "⤓ Follow", title: "Scroll to the newest line", className: "on" });
   const count = el("span", { className: "dock-count" });
-  const place = el("button", { textContent: "⇆ Vị trí", title: "Đổi vị trí log: dưới / bên phải", className: "end", onclick: () => view.flip() });
+  const place = el("button", { textContent: "⇆ Position", title: "Move the log: bottom / right", className: "end", onclick: () => view.flip() });
   const head = el("div", { className: "dock-head" }, el("span", { textContent: "Log" }), tools, follow, count, place);
   const dock = el("div", { className: "log-dock" }, head, log, view.screen.node);
   const body = el("div", { className: "split-view" }, view.power.node, handle, dock);
@@ -490,7 +490,7 @@ function makeSplitView(view, log) {
     counting = true;
     requestAnimationFrame(() => {
       counting = false;
-      count.textContent = `${$$(":scope > div:not([hidden])", log).length} dòng`;
+      count.textContent = `${$$(":scope > div:not([hidden])", log).length} lines`;
     });
   };
   let direction = load("split-dir", null);
@@ -527,7 +527,7 @@ function sizeColumns(count) {
     pane.querySelector(":scope > .col-grip")?.remove();
     const column = n % count;
     if (column === count - 1) return;
-    const grip = el("div", { className: "col-grip", title: "Kéo để chỉnh độ rộng · nhấp đúp để chia đều" });
+    const grip = el("div", { className: "col-grip", title: "Drag to resize · double-click to split evenly" });
     draggable(grip, (e) => {
       const unit = grid.clientWidth / widths.reduce((a, b) => a + b, 0);
       const pair = widths[column] + widths[column + 1];
@@ -543,7 +543,7 @@ function sizeColumns(count) {
 
 function makeSidebarGrip() {
   const side = $("aside");
-  const grip = el("div", { className: "splitter side-grip", title: "Kéo để chỉnh độ rộng" });
+  const grip = el("div", { className: "splitter side-grip", title: "Drag to resize" });
   const width = load("side-width", null);
   if (width) side.style.setProperty("--side", `${width}px`);
   draggable(grip, (e) => {
@@ -579,8 +579,8 @@ function connectEvents() {
       if (channelOf(pane) !== event.channel) return;
       view.add(event);
       if (event.kind === "status" && view.setOpen) {
-        if (/^(Đã mở|Đã kết nối lại)/.test(event.text)) view.setOpen(true);
-        if (/^Đã đóng/.test(event.text)) view.setOpen(false);
+        if (/^(Opened|Reconnected)/.test(event.text)) view.setOpen(true);
+        if (/^Closed/.test(event.text)) view.setOpen(false);
       }
     });
   };
@@ -615,7 +615,7 @@ function chooseChip() {
   const method = $("#f-method");
   method.replaceChildren(...chip.methods.map((key) => {
     const m = catalog.methods[key];
-    return option(key, m.label + (m.installed ? "" : " — chưa cài"));
+    return option(key, m.label + (m.installed ? "" : " — not installed"));
   }));
   const ready = chip.methods.find((key) => catalog.methods[key].installed);
   if (ready) method.value = ready;
@@ -628,7 +628,7 @@ function chooseChip() {
 
 function renderFiles() {
   $("#f-files").replaceChildren(...files.map((f) => {
-    const address = el("input", { value: f.address, title: "Địa chỉ nạp (chỉ dùng cho .bin)" });
+    const address = el("input", { value: f.address, title: "Flash address (only used for .bin)" });
     address.hidden = !f.name.toLowerCase().endsWith(".bin");
     address.oninput = () => { f.address = address.value; f.edited = true; preview(); };
     return el("div", { className: "file" },
@@ -666,10 +666,10 @@ async function runFlash(action) {
   try {
     if (action === "flash") {
       const { warnings } = await api("/api/flash/preview", flashBody(action));
-      if (warnings.length && !(await ask("Có cảnh báo:\n\n" + warnings.join("\n") + "\n\nVẫn nạp?", { danger: true }))) return;
+      if (warnings.length && !(await ask("Warnings:\n\n" + warnings.join("\n") + "\n\nFlash anyway?", { danger: true }))) return;
     }
-    if (action === "erase" && !(await ask("Xoá TOÀN BỘ flash của chip? Không khôi phục được.", { danger: true }))) return;
-    if (action === "recover" && !(await ask("Recover sẽ xoá toàn bộ flash và UICR. Không khôi phục được. Tiếp tục?", { danger: true }))) return;
+    if (action === "erase" && !(await ask("Erase ALL flash on the chip? This cannot be undone.", { danger: true }))) return;
+    if (action === "recover" && !(await ask("Recover erases all flash and the UICR. This cannot be undone. Continue?", { danger: true }))) return;
     $("#f-log").replaceChildren();
     $("#f-progress").removeAttribute("value");
     await api("/api/flash/run", flashBody(action));
@@ -705,7 +705,7 @@ function chooseChipOf(info) {
   if (!found || $("#f-chip").value === found[0]) return;
   $("#f-chip").value = found[0];
   chooseChip();
-  notify(`${info.name}: build cho ${found[1].label}, đã đổi chip`);
+  notify(`${info.name}: built for ${found[1].label}, chip changed`);
 }
 
 async function addFiles(list) {
@@ -805,7 +805,7 @@ function partRow(p, index) {
   };
   const number = (input, apply) => {
     const value = parseSize(input.value);
-    if (Number.isNaN(value)) { notify("⚠ Giá trị không hợp lệ: " + input.value); return renderParts(); }
+    if (Number.isNaN(value)) { notify("⚠ Invalid value: " + input.value); return renderParts(); }
     apply(value);
     input.value = hex(value);
     checkParts();
@@ -813,7 +813,7 @@ function partRow(p, index) {
   const type = el("select", {}, option("app", "app"), option("data", "data"), option("boot", "boot"));
   type.value = p.type;
   type.onchange = () => { p.type = type.value; checkParts(); };
-  const remove = el("button", { textContent: "✕", title: "Xoá", onclick: (e) => {
+  const remove = el("button", { textContent: "✕", title: "Delete", onclick: (e) => {
     e.stopPropagation();
     parts.splice(index, 1);
     picked = 0;
@@ -854,7 +854,7 @@ async function checkParts() {
   if (mine !== layoutRequest) return;
 
   const bad = (p) => data.errors.some((e) =>
-    e.startsWith(p.name + ":") || e === "Tên trùng: " + p.name || e.split(" chồng lên ").includes(p.name));
+    e.startsWith(p.name + ":") || e === "Duplicate name: " + p.name || e.split(" overlaps ").includes(p.name));
   [...$("#p-rows").children].forEach((row, n) => {
     const p = parts[n];
     row.classList.toggle("bad", bad(p));
@@ -874,12 +874,12 @@ async function checkParts() {
   let end = chip.base;
   for (const n of [...parts.keys()].sort((a, b) => parts[a].offset - parts[b].offset)) {
     const p = parts[n];
-    if (p.offset > end) blocks.push(block(p.offset - end, chip.family === "esp" && end === chip.base ? "boot" : "trống", "free"));
+    if (p.offset > end) blocks.push(block(p.offset - end, chip.family === "esp" && end === chip.base ? "boot" : "free", "free"));
     blocks.push(block(p.size, p.name, bad(p) ? "k-bad" : "k-" + p.type, n));
     end = Math.max(end, p.offset + p.size);
   }
   const free = Math.max(0, chip.base + flash - end);
-  if (free) blocks.push(block(free, "trống", "free"));
+  if (free) blocks.push(block(free, "free", "free"));
   $("#p-map").replaceChildren(...blocks);
   $("#p-ruler").replaceChildren(...[0, 0.25, 0.5, 0.75, 1].map((f) => el("span", { textContent: hex(chip.base + flash * f) })));
 
@@ -888,10 +888,10 @@ async function checkParts() {
   const fact = (label, value, className = "") => el("span", {}, label, el("b", { textContent: value, className }));
   $("#p-usage").replaceChildren(
     fact("Flash", sizeText(flash)),
-    fact("Đã chia", `${sizeText(used)} · ${((used / flash) * 100).toFixed(1)}%`),
-    fact("Còn trống", sizeText(free), free ? "good" : ""),
-    fact("App lớn nhất", apps.length ? sizeText(Math.max(...apps)) : "—"),
-    fact("Lỗi", data.errors.length, data.errors.length ? "error" : "good"));
+    fact("Allocated", `${sizeText(used)} · ${((used / flash) * 100).toFixed(1)}%`),
+    fact("Free", sizeText(free), free ? "good" : ""),
+    fact("Largest app", apps.length ? sizeText(Math.max(...apps)) : "—"),
+    fact("Errors", data.errors.length, data.errors.length ? "error" : "good"));
   $("#p-errors").replaceChildren(...data.errors.map((e) => el("div", { textContent: "⚠ " + e })));
 
   // Partition lines of the file are in offset order, like the map.
@@ -926,16 +926,16 @@ $("#p-fill").onclick = () => {
   if (!parts.length) return;
   const last = parts.reduce((a, b) => (b.offset > a.offset ? b : a));
   const room = layoutChip().base + flashSize() - last.offset;
-  if (room <= 0) return notify("Không còn chỗ trống");
+  if (room <= 0) return notify("No free space left");
   last.size = room;
   renderParts();
 };
 $("#p-download").onclick = () => download($("#p-filename").textContent, layoutText);
 $("#p-copy").onclick = () =>
-  navigator.clipboard.writeText(layoutText).then(() => notify("Đã chép"), () => notify("⚠ Không chép được"));
+  navigator.clipboard.writeText(layoutText).then(() => notify("Copied"), () => notify("⚠ Could not copy"));
 
 function download(name, text) {
-  attempt(api("/api/save", { name, text }).then((d) => notify("Đã lưu vào " + d.path)));
+  attempt(api("/api/save", { name, text }).then((d) => notify("Saved to " + d.path)));
 }
 
 // ------------------------------------------------------------------- debug
@@ -944,7 +944,7 @@ let elf = null;
 $("#d-elf").onchange = (e) => {
   const file = e.target.files[0];
   elf = null;
-  if (file) attempt(upload(file).then((info) => { elf = info.id; notify("Đã nạp " + info.name); }));
+  if (file) attempt(upload(file).then((info) => { elf = info.id; notify("Loaded " + info.name); }));
 };
 $("#d-decode").onclick = () =>
   attempt(api("/api/decode", { text: $("#d-text").value, elf }).then((d) => ($("#d-out").textContent = d.report)));
@@ -956,7 +956,7 @@ $("#d-size").onclick = () =>
 $("#c-num").oninput = (e) => {
   const n = parseSize(e.target.value);
   $("#c-out").textContent = Number.isNaN(n) ? "" :
-    `Hex: ${hex(n)}\nDec: ${n}\nBin: ${n.toString(2)}\nKB:  ${n / 1024}\nBit bật: ${[...n.toString(2)].reverse().map((b, i) => (b === "1" ? i : null)).filter((i) => i !== null).join(", ")}`;
+    `Hex: ${hex(n)}\nDec: ${n}\nBin: ${n.toString(2)}\nKB:  ${n / 1024}\nSet bits: ${[...n.toString(2)].reverse().map((b, i) => (b === "1" ? i : null)).filter((i) => i !== null).join(", ")}`;
 };
 
 // -------------------------------------------------------------------- boot
@@ -990,7 +990,7 @@ $$("nav button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
     connectEvents();
     setInterval(() => {
       // Nothing to refresh while the window is hidden.
-      if (!document.hidden) refreshPorts().catch(() => notify("Mất kết nối tới server, chạy lại FW Deck rồi tải lại trang"));
+      if (!document.hidden) refreshPorts().catch(() => notify("Lost the connection to the server. Restart FW Deck and reload the page"));
     }, 3000);
   } catch (error) {
     notify("⚠ " + error.message);

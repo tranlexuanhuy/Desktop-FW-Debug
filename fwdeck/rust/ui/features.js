@@ -19,11 +19,11 @@ function renderDevices() {
     const open = [...views].some(([pane, view]) => pane.port === p.port && view.isOpen);
     const name = p.port === "demo" ? "Demo" : p.port.replace("/dev/cu.", "");
     const dot = el("span", { className: "dot" + (p.owner ? " busy" : open || p.open ? " on" : "") });
-    const note = p.owner ? "Bị giữ bởi " + p.owner : p.label;
-    return el("button", { className: "device", title: "Mở terminal cho " + p.port, onclick: () => openDevice(p.port) },
+    const note = p.owner ? "Held by " + p.owner : p.label;
+    return el("button", { className: "device", title: "Open a terminal for " + p.port, onclick: () => openDevice(p.port) },
       dot, el("div", {}, el("b", { textContent: name }), el("small", { textContent: note })));
   });
-  if (!ports.some((p) => p.usb)) items.unshift(el("small", { className: "hint", textContent: "Chưa thấy board USB nào." }));
+  if (!ports.some((p) => p.usb)) items.unshift(el("small", { className: "hint", textContent: "No USB board found yet." }));
   $("#devices").replaceChildren(...items);
 }
 
@@ -42,7 +42,7 @@ async function openProject(dir, env) {
   $("#j-card").hidden = false;
   $("#j-name").textContent = info.name;
   $("#j-type").textContent = info.type;
-  $("#j-chip").textContent = info.chip ? catalog.chips[info.chip].label : "chưa rõ chip";
+  $("#j-chip").textContent = info.chip ? catalog.chips[info.chip].label : "chip not recognised";
   $("#j-env-box").hidden = info.envs.length < 2;
   $("#j-env").replaceChildren(...info.envs.map((e) => option(e, e)));
   if (info.env) $("#j-env").value = info.env;
@@ -50,8 +50,8 @@ async function openProject(dir, env) {
   $("#j-clean").disabled = !info.clean;
   $("#j-flash").disabled = !info.files.length;
   $("#j-files").replaceChildren(...(info.files.length
-    ? info.files.map((f) => el("div", { textContent: `${f.address || "(tự có địa chỉ)"}  ${f.name}  ${(f.size / 1024).toFixed(1)} KB` }))
-    : [el("div", { textContent: "Chưa có file build. Bấm Build trước." })]));
+    ? info.files.map((f) => el("div", { textContent: `${f.address || "(address built in)"}  ${f.name}  ${(f.size / 1024).toFixed(1)} KB` }))
+    : [el("div", { textContent: "No build files yet. Press Build first." })]));
   if (info.elf) { elf = info.elf.id; $("#d-elf").title = info.elf.path; }
   showSizes(info);
   return info;
@@ -59,15 +59,15 @@ async function openProject(dir, env) {
 
 function renderRecent() {
   const recent = load("recent", []);
-  $("#j-recent").replaceChildren(...(recent.length ? [el("span", { className: "hint", textContent: "Gần đây:" })] : []),
+  $("#j-recent").replaceChildren(...(recent.length ? [el("span", { className: "hint", textContent: "Recent:" })] : []),
     ...recent.map((dir) => el("button", { textContent: dir.split("/").pop(), title: dir, onclick: () => attempt(openProject(dir)) })));
 }
 
 // Copy the project's outputs into the flash tab so the usual checks apply.
 function loadIntoFlash() {
-  if (!current.files.length) throw new Error("Chưa có file firmware, hãy build trước");
+  if (!current.files.length) throw new Error("No firmware files yet, build first");
   if (current.chip) { $("#f-chip").value = current.chip; chooseChip(); }
-  else notify("Chưa nhận ra chip, hãy chọn ở tab Nạp firmware");
+  else notify("Chip not recognised, choose it in the Flash tab");
   files = current.files.map((f) => ({ ...f, address: f.address || defaultAddress(f), edited: true }));
   renderFiles();
   showTab("flash");
@@ -78,7 +78,7 @@ async function flashProject() {
   loadIntoFlash();
   const chip = catalog.chips[$("#f-chip").value];
   if (!current.chip) return;
-  if (chip.family === "esp" && !$("#f-port").value) return notify("Chọn cổng rồi bấm Nạp");
+  if (chip.family === "esp" && !$("#f-port").value) return notify("Choose a port, then press Flash");
   await runFlash("flash");
 }
 
@@ -94,7 +94,7 @@ function projectEvent(event) {
   const next = afterBuild;
   afterBuild = null;
   if (!current) return;
-  if (event.text !== "ok") return notify("⚠ Lệnh lỗi, xem log bên dưới");
+  if (event.text !== "ok") return notify("⚠ The command failed, see the log below");
   attempt(next ? next() : openProject(current.dir, current.env));
 }
 
@@ -111,7 +111,7 @@ $("#j-monitor").onclick = () => {
   const usb = ports.filter((p) => p.usb);
   if (usb.length === 1) return openDevice(usb[0].port);
   showTab("monitor");
-  notify(usb.length ? "Bấm thiết bị cần xem ở cột trái" : "Chưa thấy board USB nào");
+  notify(usb.length ? "Click a device in the left column" : "No USB board found yet");
 };
 
 // -------------------------------------------------------------------- plot
@@ -145,7 +145,7 @@ function makePlot() {
     const all = shown.flatMap((s) => s.points.filter((p) => p[0] > tick - POINTS).map((p) => p[1]));
     ctx.font = `${10 * devicePixelRatio}px ui-monospace, monospace`;
     ctx.fillStyle = "#7d8597";
-    if (!all.length) return ctx.fillText("Chờ dữ liệu dạng name=123 hoặc 1,2,3", 8, height / 2);
+    if (!all.length) return ctx.fillText("Waiting for data like name=123 or 1,2,3", 8, height / 2);
     let low = Math.min(...all), high = Math.max(...all);
     if (low === high) { low -= 1; high += 1; }
     const y = (v) => height - 6 - ((v - low) / (high - low)) * (height - 18);
@@ -168,7 +168,7 @@ function makePlot() {
     legend.replaceChildren(...[...series].map(([name, s]) => {
       const swatch = el("i");
       swatch.style.background = s.colour;
-      const item = el("button", { className: s.off ? "off" : "", title: "Ẩn / hiện" }, swatch, `${name} ${s.points.at(-1)[1]}`);
+      const item = el("button", { className: s.off ? "off" : "", title: "Hide / show" }, swatch, `${name} ${s.points.at(-1)[1]}`);
       item.onclick = () => { s.off = !s.off; renderLegend(); draw(); };
       return item;
     }));
@@ -210,7 +210,7 @@ function makeMacros(input, send) {
     bar.replaceChildren(
       ...load("macros", ["help", "reboot", "AT"]).map((text) => el("button", {
         textContent: text,
-        title: "Bấm để gửi. Chuột phải để xoá.",
+        title: "Click to send. Right-click to delete.",
         onclick: () => send(text),
         oncontextmenu: (e) => {
           e.preventDefault();
@@ -219,10 +219,10 @@ function makeMacros(input, send) {
         },
       })),
       el("button", {
-        textContent: "+ nút",
-        title: "Lưu nội dung ô gửi thành nút bấm",
+        textContent: "+ button",
+        title: "Save the send box text as a button",
         onclick: async () => {
-          const text = input.value.trim() || (await askText("Lệnh cần lưu thành nút:"));
+          const text = input.value.trim() || (await askText("Command to save as a button:"));
           if (!text) return;
           store("macros", [...new Set([...load("macros", ["help", "reboot", "AT"]), text])]);
           macroBars.forEach((redraw) => redraw());
@@ -237,14 +237,14 @@ function makeMacros(input, send) {
 // ----------------------------------------------------------------- palette
 
 function paletteItems() {
-  const tabs = $$("nav button").map((b) => ({ label: "Mở tab " + b.textContent.trim(), run: () => showTab(b.dataset.tab) }));
-  const devices = ports.map((p) => ({ label: `Kết nối ${p.port} (${p.label})`, run: () => openDevice(p.port) }));
+  const tabs = $$("nav button").map((b) => ({ label: "Open tab " + b.textContent.trim(), run: () => showTab(b.dataset.tab) }));
+  const devices = ports.map((p) => ({ label: `Connect ${p.port} (${p.label})`, run: () => openDevice(p.port) }));
   const commands = presets.map((p) => ({
-    label: "Lệnh: " + p.name,
+    label: "Command: " + p.name,
     run: () => {
       showTab("monitor");
       addPane({ type: "command", channel: "cmd-" + nextId++, command: p.command, dir: current?.dir || "" });
-      notify("Kiểm tra lệnh rồi bấm ▶ Chạy");
+      notify("Check the command, then press ▶ Run");
     },
   }));
   const projects = load("recent", []).map((d) => ({ label: "Project: " + d, run: () => { showTab("project"); attempt(openProject(d)); } }));

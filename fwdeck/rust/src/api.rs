@@ -51,25 +51,25 @@ impl Bench for RealBench {
 
 #[cfg(windows)]
 const DEFAULT_PRESETS: &[(&str, &str)] = &[
-    ("Liệt kê cổng serial", "mode"),
-    ("ESP: đọc chip + flash", "esptool --port {port} flash_id"),
+    ("List serial ports", "mode"),
+    ("ESP: read chip + flash", "esptool --port {port} flash_id"),
     ("PlatformIO: build", "cd /d {dir} && pio run"),
     ("PlatformIO: build + upload", "cd /d {dir} && pio run -t upload --upload-port {port}"),
     ("ESP-IDF: build", "cd /d {dir} && call %USERPROFILE%\\esp\\esp-idf\\export.bat && idf.py build"),
     ("Zephyr: build nRF52840 DK", "cd /d {dir} && west build -b nrf52840dk/nrf52840"),
-    ("Tìm debugger đang cắm", "pyocd list"),
+    ("Find connected debuggers", "pyocd list"),
 ];
 
 #[cfg(not(windows))]
 const DEFAULT_PRESETS: &[(&str, &str)] = &[
-    ("Liệt kê cổng serial", "ls -l /dev/cu.*"),
-    ("Ai đang giữ cổng", "lsof {port}"),
-    ("ESP: đọc chip + flash", "esptool.py --port {port} flash_id"),
+    ("List serial ports", "ls -l /dev/cu.*"),
+    ("Who holds the port", "lsof {port}"),
+    ("ESP: read chip + flash", "esptool.py --port {port} flash_id"),
     ("PlatformIO: build", "cd {dir} && pio run"),
     ("PlatformIO: build + upload", "cd {dir} && pio run -t upload --upload-port {port}"),
     ("ESP-IDF: build", "cd {dir} && . $HOME/esp/esp-idf/export.sh && idf.py build"),
     ("Zephyr: build nRF52840 DK", "cd {dir} && west build -b nrf52840dk/nrf52840"),
-    ("Tìm debugger đang cắm", "pyocd list"),
+    ("Find connected debuggers", "pyocd list"),
 ];
 
 fn text<'a>(body: &'a Value, key: &str) -> &'a str {
@@ -77,11 +77,11 @@ fn text<'a>(body: &'a Value, key: &str) -> &'a str {
 }
 
 fn required<'a>(body: &'a Value, key: &str) -> Result<&'a str> {
-    body[key].as_str().filter(|s| !s.is_empty()).ok_or_else(|| format!("Thiếu {key}"))
+    body[key].as_str().filter(|s| !s.is_empty()).ok_or_else(|| format!("Missing {key}"))
 }
 
 fn parse<T: serde::de::DeserializeOwned>(value: &Value) -> Result<T> {
-    serde_json::from_value(value.clone()).map_err(|e| format!("Dữ liệu không hợp lệ: {e}"))
+    serde_json::from_value(value.clone()).map_err(|e| format!("Invalid data: {e}"))
 }
 
 /// Package names for the "install" action.
@@ -96,10 +96,10 @@ fn unlabeled(steps: Vec<Step>) -> Vec<linux::Stage> {
 fn fill_preset(command: &str, port: &str, dir: &str) -> Result<String> {
     let mut command = command.to_string();
     let dir = util::expand_home(dir);
-    for (key, value, need) in [("{port}", port, "chọn cổng"), ("{dir}", dir.as_str(), "nhập thư mục project")] {
+    for (key, value, need) in [("{port}", port, "select a port"), ("{dir}", dir.as_str(), "enter the project folder")] {
         if command.contains(key) {
             if value.is_empty() {
-                return err(format!("Lệnh này cần {need}"));
+                return err(format!("This command needs you to {need}"));
             }
             command = command.replace(key, &quote(value));
         }
@@ -140,7 +140,7 @@ impl App {
     }
 
     pub fn shutdown(&self) {
-        self.batch.stop("Đã dừng");
+        self.batch.stop("Stopped");
         self.jobs.stop_all();
         self.terminals.close_all();
         self.ports.close_all();
@@ -161,7 +161,7 @@ impl App {
     }
 
     fn file(&self, id: &str) -> Result<Firmware> {
-        self.uploads.lock().unwrap().get(id).cloned().ok_or_else(|| "File không còn trên server, hãy thêm lại".into())
+        self.uploads.lock().unwrap().get(id).cloned().ok_or_else(|| "The file is no longer on the server, add it again".into())
     }
 
     fn file_path(&self, value: &Value) -> Result<Option<PathBuf>> {
@@ -240,9 +240,9 @@ impl App {
                 let elf = a.file_path(&b["elf"])?;
                 Ok(json!({"report": analyze::decode_crash(text(b, "text"), elf.as_deref())?}))
             },
-            "/api/size" => |a, b| analyze::size_json(&a.file_path(&b["elf"])?.ok_or("Thêm file .elf trước")?),
+            "/api/size" => |a, b| analyze::size_json(&a.file_path(&b["elf"])?.ok_or("Add an .elf file first")?),
             "/api/size/history" => |a, b| {
-                let elf = a.file_path(&b["elf"])?.ok_or("Cần file .elf")?;
+                let elf = a.file_path(&b["elf"])?.ok_or("An .elf file is required")?;
                 let measure = |p: &Path| analyze::size_report(p).map(|r| (r.0, r.1));
                 Ok(json!({"history": sizes::record(&a.data.join("sizes.json"), required(b, "dir")?, &elf, measure)?}))
             },
@@ -255,14 +255,14 @@ impl App {
             },
             "/api/production/start" => |a, b| {
                 if a.jobs.busy("flash") {
-                    return err("Đang nạp ở tab Nạp firmware");
+                    return err("Flashing is running in the Flash tab");
                 }
                 let files = a.flash_files(b)?;
                 a.batch.start(text(b, "chip"), text(b, "method"), &files, b["baud"].as_u64().unwrap_or(460800))?;
                 Ok(a.batch.status())
             },
             "/api/production/stop" => |a, _| {
-                a.batch.stop("Đã dừng");
+                a.batch.stop("Stopped");
                 Ok(a.batch.status())
             },
             "/api/production/next" => |a, _| a.batch.next().map(|_| a.batch.status()),
@@ -294,7 +294,7 @@ impl App {
             "/api/update/download" => |a, _| a.updates.download().map(|_| json!({})),
             "/api/update/restart" => |a, _| {
                 if a.jobs.any() || a.batch.armed() {
-                    return err("Đang nạp hoặc đang chạy lệnh. Chờ xong rồi khởi động lại.");
+                    return err("Flashing or a command is running. Wait for it to finish, then restart.");
                 }
                 a.updates.install().map(|_| json!({}))
             },
@@ -308,13 +308,13 @@ impl App {
         let port = required(body, "port")?;
         if port != "demo" {
             if !ports::usb_ports().iter().any(|p| p.port == port) {
-                return err(format!("Không tìm thấy cổng {port}"));
+                return err(format!("Port {port} not found"));
             }
             if let Some(owner) = ports::port_owner(port) {
-                return err(format!("Cổng đang bị {owner} giữ. Đóng chương trình đó rồi thử lại."));
+                return err(format!("The port is held by {owner}. Close that program and try again."));
             }
         }
-        let baud = body["baud"].as_u64().and_then(|b| u32::try_from(b).ok()).ok_or("Baud không hợp lệ")?;
+        let baud = body["baud"].as_u64().and_then(|b| u32::try_from(b).ok()).ok_or("Invalid baud rate")?;
         self.ports.open(port, baud)?;
         Ok(json!({}))
     }
@@ -332,7 +332,7 @@ impl App {
 
     fn flash_run(&self, body: &Value) -> Result<Value> {
         if self.batch.armed() {
-            return err("Đang nạp hàng loạt, hãy dừng trước");
+            return err("Batch flashing is running, stop it first");
         }
         let files = self.flash_files(body)?;
         let steps = self.flash_commands(body, &files)?.into_iter().map(Step::Argv).collect();
@@ -348,7 +348,7 @@ impl App {
     }
 
     fn save_presets(&self, body: &Value) -> Result<Value> {
-        let items = body["presets"].as_array().ok_or("Thiếu presets")?;
+        let items = body["presets"].as_array().ok_or("Missing presets")?;
         let clean: Vec<Value> = items.iter().map(|i| json!({"name": text(i, "name"), "command": text(i, "command")})).collect();
         let data = serde_json::to_vec_pretty(&clean).map_err(|e| e.to_string())?;
         io(std::fs::write(self.data.join("presets.json"), data))?;
@@ -449,7 +449,7 @@ fn pick_folder() -> Result<Value> {
             "-STA",
             "-Command",
             "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; \
-             $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = 'Chọn thư mục project firmware'; \
+             $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = 'Choose the firmware project folder'; \
              if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath } else { exit 1 }",
         ]);
         c
@@ -457,7 +457,7 @@ fn pick_folder() -> Result<Value> {
     #[cfg(not(windows))]
     let mut dialog = {
         let mut c = util::command("osascript");
-        c.args(["-e", "POSIX path of (choose folder with prompt \"Chọn thư mục project firmware\")"]);
+        c.args(["-e", "POSIX path of (choose folder with prompt \"Choose the firmware project folder\")"]);
         c
     };
     let out = io(dialog.output())?;
@@ -483,7 +483,7 @@ fn save_to_downloads(name: &str, content: &str) -> Result<Value> {
             Err(e) => return err(e.to_string()),
         }
     }
-    err("Không tạo được file trong Downloads")
+    err("Could not create the file in Downloads")
 }
 
 #[cfg(test)]

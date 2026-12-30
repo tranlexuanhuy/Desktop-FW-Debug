@@ -96,7 +96,7 @@ mod unix {
         pub fn send(&self, channel: &str, data: &[u8]) -> Result<()> {
             let mut master = {
                 let sessions = self.sessions.lock().unwrap();
-                io(sessions.get(channel).ok_or("Phiên đã đóng")?.master.try_clone())?
+                io(sessions.get(channel).ok_or("Session closed")?.master.try_clone())?
             };
             io(master.write_all(data))
         }
@@ -139,10 +139,10 @@ impl Terminals {
         Terminals
     }
     pub fn open(&self, _channel: &str, _argv: &[String], _cols: u16, _rows: u16) -> Result<()> {
-        err("Terminal SSH chưa hỗ trợ trên Windows")
+        err("The SSH terminal is not supported on Windows yet")
     }
     pub fn send(&self, _channel: &str, _data: &[u8]) -> Result<()> {
-        err("Phiên đã đóng")
+        err("Session closed")
     }
     pub fn resize(&self, _channel: &str, _cols: u16, _rows: u16) {}
     pub fn close(&self, _channel: &str) {}

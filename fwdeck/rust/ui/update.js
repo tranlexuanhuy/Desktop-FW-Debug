@@ -1,7 +1,7 @@
 "use strict";
 
 // Update window: shows a newer version, its download and the restart step.
-// "Để sau" hides it until the next launch.
+// "Later" hides it until the next launch.
 (() => {
   const root = $("#update-bar");
   const card = $(".up-card", root);
@@ -19,10 +19,10 @@
   let dismissed = false;
 
   const TITLES = {
-    available: "Có bản mới của FW Deck",
-    downloading: "Đang tải bản ",
-    ready: "Đã tải xong",
-    installing: "Đang cài bản ",
+    available: "A new version of FW Deck is available",
+    downloading: "Downloading version ",
+    ready: "Download complete",
+    installing: "Installing version ",
   };
 
   function show(update) {
@@ -34,7 +34,7 @@
     const failed = Boolean(update.error);
 
     card.classList.toggle("is-error", failed);
-    $("#up-title").textContent = failed ? "Không cập nhật được" : TITLES[state] + (busy ? update.version : "");
+    $("#up-title").textContent = failed ? "Update failed" : TITLES[state] + (busy ? update.version : "");
     $("#up-cur").textContent = update.current;
     $("#up-new").textContent = update.version;
     $(".up-ver", root).hidden = failed || state === "installing";
@@ -46,14 +46,14 @@
     $("b", bar).style.width = `${update.percent || 0}%`;
     percent.textContent = `${update.percent || 0}%`;
     note.hidden = state !== "installing" || failed;
-    note.textContent = "Đừng tắt ứng dụng.";
+    note.textContent = "Do not close the app.";
     failure.hidden = !failed;
     failure.textContent = update.error || "";
 
     go.hidden = busy && !failed;
-    go.textContent = failed ? "Thử lại" : state === "ready" ? "Khởi động lại để dùng" : "Cập nhật ngay";
+    go.textContent = failed ? "Try again" : state === "ready" ? "Restart to use it" : "Update now";
     later.hidden = busy && !failed;
-    later.textContent = failed ? "Đóng" : "Để sau";
+    later.textContent = failed ? "Close" : "Later";
     // Move the keyboard to the main button once per screen, not on every poll.
     const key = `${state}|${failed}`;
     if (key !== shown) {

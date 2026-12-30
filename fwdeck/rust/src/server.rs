@@ -146,7 +146,7 @@ fn handle(app: &App, port: u16, mut stream: TcpStream) -> std::io::Result<()> {
             request.token.clone()
         };
         if !same_secret(&given, &app.token) {
-            return respond_json(&mut stream, "403 Forbidden", &json!({"error": "Hãy tải lại trang"}));
+            return respond_json(&mut stream, "403 Forbidden", &json!({"error": "Reload the page"}));
         }
     }
 
@@ -161,7 +161,7 @@ fn handle(app: &App, port: u16, mut stream: TcpStream) -> std::io::Result<()> {
         }
         "POST" if is_api => {
             if request.length > MAX_BODY {
-                return respond_json(&mut stream, "413 Payload Too Large", &json!({"error": "File quá lớn (tối đa 64 MB)"}));
+                return respond_json(&mut stream, "413 Payload Too Large", &json!({"error": "File too large (64 MB maximum)"}));
             }
             let mut body = vec![0; request.length];
             reader.read_exact(&mut body)?;

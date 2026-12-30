@@ -85,7 +85,7 @@ pub static CHIPS: &[Chip] = &[
 ];
 
 pub fn get(key: &str) -> Result<&'static Chip> {
-    CHIPS.iter().find(|c| c.key == key).ok_or_else(|| "Chưa chọn chip".to_string())
+    CHIPS.iter().find(|c| c.key == key).ok_or_else(|| "No chip selected".to_string())
 }
 
 impl Chip {
@@ -128,21 +128,21 @@ impl Chip {
     }
 }
 
-const OPENOCD_HINT: &str = if cfg!(windows) { "Tải xPack OpenOCD, thêm thư mục bin vào PATH" } else { "brew install open-ocd" };
-const STLINK_HINT: &str = if cfg!(windows) { "Tải stlink từ github.com/stlink-org, thêm vào PATH" } else { "brew install stlink" };
-const DFU_UTIL_HINT: &str = if cfg!(windows) { "Tải dfu-util từ dfu-util.sourceforge.net, thêm vào PATH" } else { "brew install dfu-util" };
-const PICOTOOL_HINT: &str = if cfg!(windows) { "Tải picotool từ github.com/raspberrypi, thêm vào PATH" } else { "brew install picotool" };
+const OPENOCD_HINT: &str = if cfg!(windows) { "Download xPack OpenOCD and add its bin folder to PATH" } else { "brew install open-ocd" };
+const STLINK_HINT: &str = if cfg!(windows) { "Download stlink from github.com/stlink-org and add it to PATH" } else { "brew install stlink" };
+const DFU_UTIL_HINT: &str = if cfg!(windows) { "Download dfu-util from dfu-util.sourceforge.net and add it to PATH" } else { "brew install dfu-util" };
+const PICOTOOL_HINT: &str = if cfg!(windows) { "Download picotool from github.com/raspberrypi and add it to PATH" } else { "brew install picotool" };
 
 /// (key, label, executable, install hint)
 pub const METHODS: &[(&str, &str, &str, &str)] = &[
     ("esptool", "esptool (UART/USB)", "esptool", "pip install esptool"),
-    ("nrfjprog", "nrfjprog (J-Link)", "nrfjprog", "Cài nRF Command Line Tools từ nordicsemi.com"),
-    ("nrfutil", "nrfutil device (J-Link)", "nrfutil", "Cài nrfutil từ nordicsemi.com, rồi chạy: nrfutil install device"),
+    ("nrfjprog", "nrfjprog (J-Link)", "nrfjprog", "Install the nRF Command Line Tools from nordicsemi.com"),
+    ("nrfutil", "nrfutil device (J-Link)", "nrfutil", "Install nrfutil from nordicsemi.com, then run: nrfutil install device"),
     ("pyocd", "pyOCD (CMSIS-DAP / ST-Link / J-Link)", "pyocd", "pip install pyocd"),
     ("openocd", "OpenOCD (ST-Link)", "openocd", OPENOCD_HINT),
-    ("cubeprog", "STM32CubeProgrammer (ST-Link)", "STM32_Programmer_CLI", "Cài STM32CubeProgrammer từ st.com"),
+    ("cubeprog", "STM32CubeProgrammer (ST-Link)", "STM32_Programmer_CLI", "Install STM32CubeProgrammer from st.com"),
     ("stflash", "st-flash (ST-Link)", "st-flash", STLINK_HINT),
-    ("dfu", "dfu-util (USB DFU, giữ BOOT0)", "dfu-util", DFU_UTIL_HINT),
+    ("dfu", "dfu-util (USB DFU, hold BOOT0)", "dfu-util", DFU_UTIL_HINT),
     ("picotool", "picotool (BOOTSEL)", "picotool", PICOTOOL_HINT),
 ];
 
@@ -212,14 +212,14 @@ fn runnable(path: &std::path::Path) -> bool {
 pub fn parse_address(text: &str) -> Result<u64> {
     let text = text.trim();
     if text.is_empty() {
-        return err("Thiếu địa chỉ nạp");
+        return err("Missing flash address");
     }
     let lower = text.to_ascii_lowercase();
     let parsed = match lower.strip_prefix("0x") {
         Some(hex) => u64::from_str_radix(hex, 16),
         None => lower.parse(),
     };
-    parsed.map_err(|_| format!("Địa chỉ không hợp lệ: {text}"))
+    parsed.map_err(|_| format!("Invalid address: {text}"))
 }
 
 #[derive(Clone, Serialize, Deserialize, Default)]
@@ -269,15 +269,15 @@ pub fn build_commands(
 ) -> Result<Vec<Vec<String>>> {
     let chip = get(chip_key)?;
     if !chip.methods().contains(&method) {
-        return err(format!("{} không hỗ trợ cách nạp này", chip.label));
+        return err(format!("{} does not support this flashing method", chip.label));
     }
     if !["flash", "erase", "info", "recover"].contains(&action) {
-        return err("Thao tác không hợp lệ");
+        return err("Invalid action");
     }
-    let (_, label, exe, hint) = METHODS.iter().find(|m| m.0 == method).copied().ok_or("Cách nạp lạ")?;
-    let tool = find_tool(exe).ok_or_else(|| format!("Chưa cài {exe}. {hint}"))?;
+    let (_, label, exe, hint) = METHODS.iter().find(|m| m.0 == method).copied().ok_or("Unknown flashing method")?;
+    let tool = find_tool(exe).ok_or_else(|| format!("{exe} is not installed. {hint}"))?;
     if action == "flash" && files.is_empty() {
-        return err("Chưa thêm file firmware");
+        return err("No firmware file added");
     }
     let t = vec![tool.clone()];
     let mut cmds: Vec<Vec<String>> = Vec::new();
@@ -285,7 +285,7 @@ pub fn build_commands(
     match method {
         "esptool" => {
             if port.is_empty() || port == "demo" {
-                return err("Chọn cổng serial thật để nạp ESP");
+                return err("Select a real serial port to flash an ESP");
             }
             let head = argv(&t, &["--chip", chip.key, "--port", port, "--baud", &baud.to_string()]);
             match action {
@@ -295,7 +295,7 @@ pub fn build_commands(
                     let mut cmd = argv(&head, &["write_flash", "-z"]);
                     for f in files {
                         if !f.has_ext(".bin") {
-                            return err("esptool chỉ nạp file .bin");
+                            return err("esptool only flashes .bin files");
                         }
                         cmd.push(hex(parse_address(&f.address)?));
                         cmd.push(f.path.clone());
@@ -314,7 +314,7 @@ pub fn build_commands(
                 _ => {
                     for f in files {
                         if !f.has_ext(".hex") {
-                            return err("nrfjprog cần file .hex");
+                            return err("nrfjprog needs a .hex file");
                         }
                         cmds.push(argv(&head, &["--program", &f.path, "--sectorerase", "--verify"]));
                     }
@@ -331,7 +331,7 @@ pub fn build_commands(
                 _ => {
                     for f in files {
                         if !f.has_ext(".hex") {
-                            return err("nrfutil cần file .hex");
+                            return err("nrfutil needs a .hex file");
                         }
                         let options = "chip_erase_mode=ERASE_RANGES_TOUCHED_BY_FIRMWARE,verify=VERIFY_READ,reset=RESET_SYSTEM";
                         cmds.push(argv(&head, &["program", "--firmware", &f.path, "--options", options]));
@@ -393,7 +393,7 @@ pub fn build_commands(
             "flash" => {
                 for f in files {
                     if f.has_ext(".elf") {
-                        return err("st-flash cần file .hex hoặc .bin");
+                        return err("st-flash needs a .hex or .bin file");
                     }
                     if f.has_ext(".hex") {
                         cmds.push(argv(&t, &["--reset", "--format", "ihex", "write", &f.path]));
@@ -409,7 +409,7 @@ pub fn build_commands(
             "flash" => {
                 for f in files {
                     if !f.has_ext(".bin") {
-                        return err("DFU cần file .bin");
+                        return err("DFU needs a .bin file");
                     }
                     let at = format!("{}:leave", hex(parse_address(&f.address)?));
                     cmds.push(argv(&t, &["-a", "0", "-s", &at, "-D", &f.path]));
@@ -435,7 +435,7 @@ pub fn build_commands(
     }
 
     if cmds.is_empty() {
-        return err(format!("{label} không hỗ trợ thao tác này"));
+        return err(format!("{label} does not support this action"));
     }
     Ok(cmds)
 }
@@ -455,7 +455,7 @@ pub fn check_files(chip: &Chip, files: &[Firmware]) -> Vec<String> {
         let end = addr.saturating_add(f.size);
         if addr < chip.base || end > chip.base + chip.flash {
             warnings.push(format!(
-                "{}: vùng {}–{} nằm ngoài flash {} KB (bắt đầu {})",
+                "{}: region {}–{} is outside the {} KB flash (starts at {})",
                 f.name, hex(addr), hex(end), chip.flash / KB, hex(chip.base)
             ));
         }
@@ -470,17 +470,17 @@ pub fn check_files(chip: &Chip, files: &[Firmware]) -> Vec<String> {
                     .find(|c| c.chip_id == Some(found))
                     .map(|c| c.label.to_string())
                     .unwrap_or_else(|| format!("chip id {found}"));
-                warnings.push(format!("{}: image build cho {other}, đang chọn {}", f.name, chip.label));
+                warnings.push(format!("{}: image was built for {other}, but {} is selected", f.name, chip.label));
             }
         }
         if f.name.to_ascii_lowercase().contains("bootloader") && addr != chip.boot {
-            warnings.push(format!("{}: bootloader của {} phải ở {}", f.name, chip.label, hex(chip.boot)));
+            warnings.push(format!("{}: the bootloader of {} must be at {}", f.name, chip.label, hex(chip.boot)));
         }
     }
     spans.sort();
     for pair in spans.windows(2) {
         if pair[1].0 < pair[0].1 {
-            warnings.push(format!("{} đè lên {} tại {}", pair[0].2, pair[1].2, hex(pair[1].0)));
+            warnings.push(format!("{} overlaps {} at {}", pair[0].2, pair[1].2, hex(pair[1].0)));
         }
     }
     warnings
@@ -519,7 +519,7 @@ pub fn layout_templates(chip: &Chip) -> Vec<(&'static str, Vec<Part>)> {
                 ota.push(p("storage", "data", "spiffs", ota_end, flash - ota_end));
             }
             vec![
-                ("Một app (factory)", vec![
+                ("Single app (factory)", vec![
                     p("nvs", "data", "nvs", 0x9000, 0x6000),
                     p("phy_init", "data", "phy", 0xF000, 0x1000),
                     p("factory", "app", "factory", 0x10000, flash / 2),
@@ -533,7 +533,7 @@ pub fn layout_templates(chip: &Chip) -> Vec<(&'static str, Vec<Part>)> {
             let (boot, data) = (0x8000, 0x6000);
             let slot = (flash - 0xC000 - data) / 2 / 0x1000 * 0x1000;
             let mut list = vec![
-                ("App thuần (không SoftDevice)", vec![
+                ("Plain app (no SoftDevice)", vec![
                     p("app", "app", "", 0, flash - data),
                     p("storage", "data", "", flash - data, data),
                 ]),
@@ -555,7 +555,7 @@ pub fn layout_templates(chip: &Chip) -> Vec<(&'static str, Vec<Part>)> {
             list
         }
         Family::Stm32 => {
-            let only = ("Chỉ app", vec![p("app", "app", "", base, flash)]);
+            let only = ("App only", vec![p("app", "app", "", base, flash)]);
             let page = chip.sectors()[0];
             if page == 16 * KB {
                 vec![only, ("Bootloader + config + app", vec![
@@ -596,43 +596,43 @@ pub fn validate_layout_sized(chip: &Chip, flash: u64, parts: &[Part]) -> Vec<Str
     for part in parts {
         let (name, off, size) = (&part.name, part.offset, part.size);
         if name.is_empty() {
-            errors.push("Có phân vùng chưa đặt tên".into());
+            errors.push("A partition has no name".into());
         }
         if !names.insert(name.clone()) {
-            errors.push(format!("Tên trùng: {name}"));
+            errors.push(format!("Duplicate name: {name}"));
         }
         if size == 0 {
-            errors.push(format!("{name}: size phải lớn hơn 0"));
+            errors.push(format!("{name}: size must be greater than 0"));
             continue;
         }
         if off < base || off.saturating_add(size) > base + flash {
-            errors.push(format!("{name}: vượt ngoài flash {} KB", flash / KB));
+            errors.push(format!("{name}: extends past the {} KB flash", flash / KB));
             continue;
         }
         match chip.family {
             Family::Esp => {
                 if off < 0x9000 {
-                    errors.push(format!("{name}: offset phải từ 0x9000 (vùng trước dành cho bootloader và partition table)"));
+                    errors.push(format!("{name}: offset must be 0x9000 or higher (the space before is for the bootloader and partition table)"));
                 }
                 let align = if part.kind == "app" { 0x10000 } else { 0x1000 };
                 if off % align != 0 {
-                    errors.push(format!("{name}: offset phải chia hết cho {}", hex(align)));
+                    errors.push(format!("{name}: offset must be a multiple of {}", hex(align)));
                 }
                 if size % 0x1000 != 0 {
-                    errors.push(format!("{name}: size phải chia hết cho 0x1000"));
+                    errors.push(format!("{name}: size must be a multiple of 0x1000"));
                 }
                 if name.chars().count() > 16 {
-                    errors.push(format!("{name}: tên tối đa 16 ký tự"));
+                    errors.push(format!("{name}: name can be at most 16 characters"));
                 }
             }
             Family::Nrf => {
                 if off % 0x1000 != 0 || size % 0x1000 != 0 {
-                    errors.push(format!("{name}: phải căn theo page 4 KB"));
+                    errors.push(format!("{name}: must be aligned to a 4 KB page"));
                 }
             }
             Family::Stm32 => {
                 if !edges.contains(&(off - base)) || !edges.contains(&(off - base + size)) {
-                    errors.push(format!("{name}: đầu và cuối phải trùng ranh giới sector, nếu không xoá sẽ mất vùng bên cạnh"));
+                    errors.push(format!("{name}: start and end must sit on sector boundaries, or erasing will wipe the neighbouring region"));
                 }
             }
             Family::Rp2 => {}
@@ -642,15 +642,15 @@ pub fn validate_layout_sized(chip: &Chip, flash: u64, parts: &[Part]) -> Vec<Str
     ordered.sort_by_key(|p| p.offset);
     for pair in ordered.windows(2) {
         if pair[1].offset < pair[0].offset.saturating_add(pair[0].size) {
-            errors.push(format!("{} chồng lên {}", pair[0].name, pair[1].name));
+            errors.push(format!("{} overlaps {}", pair[0].name, pair[1].name));
         }
     }
     if chip.family == Family::Esp {
         if !parts.iter().any(|p| p.kind == "app") {
-            errors.push("Cần ít nhất một phân vùng app".into());
+            errors.push("At least one app partition is required".into());
         }
         if parts.iter().any(|p| p.subtype.starts_with("ota_")) && !parts.iter().any(|p| p.subtype == "ota") {
-            errors.push("Có slot OTA thì cần phân vùng otadata (data/ota)".into());
+            errors.push("OTA slots need an otadata partition (data/ota)".into());
         }
     }
     errors
@@ -731,14 +731,14 @@ mod tests {
     fn esp_overlap_and_alignment() {
         let parts = [p("a", "app", "factory", 0x11000, 0x10000), p("b", "data", "nvs", 0x12000, 0x1000)];
         let errors = validate_layout(get("esp32").unwrap(), &parts).join(" ");
-        assert!(errors.contains("0x10000") && errors.contains("chồng"));
+        assert!(errors.contains("0x10000") && errors.contains("overlaps"));
     }
 
     #[test]
     fn wrong_chip_and_overlap_are_reported() {
         let files = [file("bootloader.bin", "0x0", 0x9000, Some(9)), file("app.bin", "0x8000", 100, None)];
         let text = check_files(get("esp32").unwrap(), &files).join(" ");
-        assert!(text.contains("ESP32-S3") && text.contains("0x1000") && text.contains("đè"));
+        assert!(text.contains("ESP32-S3") && text.contains("0x1000") && text.contains("overlaps"));
     }
 
     #[test]

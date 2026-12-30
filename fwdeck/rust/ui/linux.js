@@ -28,7 +28,7 @@ const LINUX_FIELDS = ["host", "user", "port", "key", "build", "files", "dest", "
 function linuxConfig() {
   const value = (id) => $("#l-" + id).value.trim();
   const port = Number(value("port") || 0);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Cổng SSH không hợp lệ");
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid SSH port");
   return {
     target: { host: value("host"), user: value("user"), port, key: value("key") },
     deploy: {
@@ -56,20 +56,20 @@ function setLinuxState(state) {
 function updateSourceUi(dir, info) {
   const hasDir = Boolean(dir);
   setLinuxState(hasDir ? "loaded" : "empty");
-  const name = info?.name || (dir ? dir.replace(/[\\/]+$/, "").split(/[\\/]/).pop() : "Chọn thư mục");
-  $("#lx-proj-label").textContent = name || "Chọn thư mục";
-  $("#l-pick").title = dir ? `Dự án: ${dir} (bấm để đổi thư mục)` : "Chọn thư mục dự án trên máy";
+  const name = info?.name || (dir ? dir.replace(/[\\/]+$/, "").split(/[\\/]/).pop() : "Choose folder");
+  $("#lx-proj-label").textContent = name || "Choose folder";
+  $("#l-pick").title = dir ? `Project: ${dir} (click to change the folder)` : "Choose a project folder on this computer";
 
   const badges = $("#lx-badges");
   badges.replaceChildren();
   if (hasDir && info) {
-    for (const k of info.kinds || []) badges.append(el("span", { className: "lx-badge accent", textContent: k.label, title: "Hệ thống build tự nhận diện" }));
-    if (info.git?.branch) badges.append(el("span", { className: "lx-badge mono", textContent: "⎇ " + info.git.branch, title: "Nhánh Git hiện tại" }));
+    for (const k of info.kinds || []) badges.append(el("span", { className: "lx-badge accent", textContent: k.label, title: "Build system detected automatically" }));
+    if (info.git?.branch) badges.append(el("span", { className: "lx-badge mono", textContent: "⎇ " + info.git.branch, title: "Current Git branch" }));
   }
   badges.hidden = !badges.childElementCount;
   $("#lx-out-empty span").textContent = hasDir
-    ? "Sẵn sàng. Bấm Build & Deploy & Run."
-    : "Chọn thư mục hoặc dán link Git để bắt đầu";
+    ? "Ready. Press Build & Deploy & Run."
+    : "Choose a folder or paste a Git link to start";
   updateTargetLabels();
 }
 
@@ -86,7 +86,7 @@ function updateTargetLabels() {
   $("#lx-ssh-title").textContent = t ? `Terminal SSH · ${t}` : "Terminal SSH";
   $("#lx-key-target").textContent = t;
   const conn = $("#lx-st-conn");
-  conn.querySelector(".mono").textContent = t || "Chưa kết nối";
+  conn.querySelector(".mono").textContent = t || "Not connected";
   if (!t) {
     conn.querySelector(".lx-dot").className = "lx-dot";
     $("#lx-board-dot").className = "lx-dot";
@@ -97,7 +97,7 @@ function updateTargetLabels() {
 function setBuildOn(where) {
   lxBuildOn = where === "local" ? "local" : "board";
   $$("#lx-pop [data-build-on]").forEach((b) => b.classList.toggle("on", b.dataset.buildOn === lxBuildOn));
-  $("#lx-where-tag").textContent = lxBuildOn === "local" ? "Máy" : "Board";
+  $("#lx-where-tag").textContent = lxBuildOn === "local" ? "PC" : "Board";
 }
 
 function toggleCmdPop(force) {
@@ -140,7 +140,7 @@ function applyProbe(res) {
 
   const archText = [res.arch, res.os].filter(Boolean).join(" · ");
   $("#lx-st-arch").textContent = archText
-    || (res.state === "need_key" ? "Cần khoá SSH" : res.state === "unreachable" ? "Không kết nối được" : res.message || "—");
+    || (res.state === "need_key" ? "SSH key needed" : res.state === "unreachable" ? "Cannot connect" : res.message || "—");
 
   $("#lx-key-banner").hidden = res.state !== "need_key";
   $("#lx-key-target").textContent = targetText();
@@ -148,7 +148,7 @@ function applyProbe(res) {
   lxMissing = Array.isArray(res.missing) ? res.missing : [];
   lxLastProbeMsg = res.message || "";
   if (lxMissing.length) {
-    $("#lx-err-title").textContent = "Thiếu " + lxMissing.join(", ");
+    $("#lx-err-title").textContent = "Missing " + lxMissing.join(", ");
     $("#lx-err-sub").textContent = archText || targetText();
     $("#lx-err-banner").hidden = false;
   } else {
@@ -160,12 +160,12 @@ async function probeLinux(silent = false) {
   if (!$("#l-host").value.trim()) return;
   const retry = $("#lx-retry");
   retry.disabled = true;
-  $("#lx-st-arch").textContent = "Đang kiểm tra…";
+  $("#lx-st-arch").textContent = "Checking…";
   try {
     const res = await api("/api/linux/probe", { config: linuxConfig() });
     applyProbe(res);
   } catch (error) {
-    $("#lx-st-arch").textContent = "Lỗi kiểm tra";
+    $("#lx-st-arch").textContent = "Check failed";
     if (!silent) throw error;
   } finally {
     retry.disabled = false;
@@ -216,19 +216,19 @@ async function cloneLinuxRepo() {
   if (!url) return $("#lx-git-url").focus();
   const btn = $("#lx-git-go");
   btn.disabled = true;
-  btn.textContent = "Đang tải…";
-  setRunStatus("Đang clone…");
+  btn.textContent = "Downloading…";
+  setRunStatus("Cloning…");
   try {
     const { dir } = await api("/api/linux/clone", { url });
     $("#lx-git-url").value = "";
     await loadLinuxProject(dir);
-    setRunStatus("Đã tải", "ok");
+    setRunStatus("Downloaded", "ok");
   } catch (error) {
-    setRunStatus("Lỗi tải", "err");
+    setRunStatus("Download failed", "err");
     throw error;
   } finally {
     btn.disabled = false;
-    btn.textContent = "Tải";
+    btn.textContent = "Get";
   }
 }
 
@@ -254,7 +254,7 @@ async function trusted(body) {
   const key = JSON.stringify([body.dir, commands]);
   const known = load("linux-trusted", []);
   if (known.includes(key)) return true;
-  if (!(await ask(`Lần đầu chạy các lệnh này. Kiểm tra trước khi đồng ý:\n\n${commands.join("\n\n")}`))) return false;
+  if (!(await ask(`These commands run for the first time. Review them before you agree:\n\n${commands.join("\n\n")}`))) return false;
   store("linux-trusted", [...known, key].slice(-30));
   return true;
 }
@@ -266,7 +266,7 @@ async function linuxRun(action, extra = {}) {
   lxLastAction = action;
   if (["all", "build", "deploy", "run", "restart", "install"].includes(action)) {
     lxRunStart = Date.now();
-    setRunStatus("Đang chạy…");
+    setRunStatus("Running…");
     if (["all", "build"].includes(action)) resetPipeline();
   }
   if (!["log", "journal", "dmesg", "restart", "run", "install"].includes(action)) {
@@ -321,7 +321,7 @@ function updateLogStats() {
   $("#lx-cnt-err").textContent = String(errCount);
   $("#lx-cnt-warn").textContent = String(warnCount);
   $("#lx-hits").textContent = lxQuery.trim() ? String(visible) : "";
-  $("#lx-st-lines").textContent = visible === rows.length ? `${rows.length} dòng` : `${visible}/${rows.length} dòng`;
+  $("#lx-st-lines").textContent = visible === rows.length ? `${rows.length} lines` : `${visible}/${rows.length} lines`;
 }
 
 function applyAllFilters() {
@@ -446,7 +446,7 @@ function linuxEvent(event) {
     if (event.kind === "raw") return sshScreen.write(fromBase64(event.text));
     if (event.kind === "closed") {
       setSsh(false);
-      sshScreen.write(new TextEncoder().encode("\r\n[Phiên SSH đã đóng]\r\n"));
+      sshScreen.write(new TextEncoder().encode("\r\n[SSH session closed]\r\n"));
       if (lxInstallingKey) {
         lxInstallingKey = false;
         probeLinux(true);
@@ -464,7 +464,7 @@ function linuxEvent(event) {
     if (isOut) {
       const elapsed = lxRunStart ? ((Date.now() - lxRunStart) / 1000).toFixed(1) + "s" : "";
       const ok = event.text === "ok";
-      setRunStatus((ok ? "✓ " : "Lỗi · ") + elapsed, ok ? "ok" : "err");
+      setRunStatus((ok ? "✓ " : "Error · ") + elapsed, ok ? "ok" : "err");
       if (ok && lxLastAction === "install") probeLinux(true);
       if (followAfterDeploy) {
         followAfterDeploy = false;
@@ -481,7 +481,7 @@ function linuxEvent(event) {
     appendLxLog($("#l-board"), "board", event);
   }
   if (/Host key verification failed|REMOTE HOST IDENTIFICATION/.test(event.text))
-    notify("⚠ Khoá của board chưa được tin cậy. Mở Terminal SSH một lần để xác nhận.");
+    notify("⚠ The board's key is not trusted yet. Open the SSH Terminal once to confirm it.");
   else if (/Permission denied \(publickey/.test(event.text))
     applyProbe({ state: "need_key" });
 }
@@ -489,7 +489,7 @@ function linuxEvent(event) {
 function setSsh(open) {
   sshOpen = open;
   const button = $("#l-connect");
-  button.textContent = open ? "● Đang kết nối · Ngắt" : "Kết nối";
+  button.textContent = open ? "● Connected · Disconnect" : "Connect";
   button.classList.toggle("on", open);
 }
 
@@ -563,7 +563,7 @@ function startLinux() {
     if (lxLastProbeMsg) notify(lxLastProbeMsg);
   };
 
-  // Popover "Lệnh"
+  // "Commands" popover
   $("#lx-cmd-toggle").onclick = (e) => { e.stopPropagation(); toggleCmdPop(); };
   $("#lx-pop-close").onclick = () => toggleCmdPop(false);
   document.addEventListener("click", (e) => {
@@ -613,10 +613,10 @@ function startLinux() {
     const lines = [...activeStreamEl().children].filter((r) => !r.hidden).map((r) => r.dataset.plain).join("\n");
     if (!lines) return;
     navigator.clipboard?.writeText(lines).then(() => {
-      notify("Đã chép");
+      notify("Copied");
       this.classList.add("on");
       setTimeout(() => this.classList.remove("on"), 600);
-    }, () => notify("⚠ Không chép được"));
+    }, () => notify("⚠ Could not copy"));
   };
   $("#lx-btn-clear").onclick = () => {
     if (lxTab === "ssh") sshScreen.clear();
@@ -663,7 +663,7 @@ function startLinux() {
   $("#l-save").onclick = () => attempt((async () => {
     await api("/api/linux/save", { dir: $("#l-dir").value.trim(), config: linuxConfig() });
     rememberForm();
-    notify("Đã lưu fwdeck.toml và fwdeck.local.toml.");
+    notify("Saved fwdeck.toml and fwdeck.local.toml.");
   })());
 
   $("#l-stop").onclick = () => {

@@ -29,10 +29,10 @@ const FIRMWARE_EVENTS = [
   ["BLE", "#4f8cff", /(ble|bt).*(connected|advertising start)/i],
 ];
 // The state a board is in from one event until the next one that changes it.
-const PHASE_OF = { "Boot": "Boot", "Boot lại": "Boot", "WiFi": "WiFi kết nối", "Got IP": "Idle",
-  "MQTT": "MQTT gửi", "Sleep": "Light sleep", "Wake": "Wake", "BLE": "BLE" };
+const PHASE_OF = { "Boot": "Boot", "Reboot": "Boot", "WiFi": "WiFi connected", "Got IP": "Idle",
+  "MQTT": "MQTT send", "Sleep": "Light sleep", "Wake": "Wake", "BLE": "BLE" };
 
-// The scripted minute behind the "Giả lập" source: samples, previous run and log.
+// The scripted minute behind the "Simulated" source: samples, previous run and log.
 function demoRun() {
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -100,26 +100,26 @@ function makePower(send, isOpen, jump, print) {
   // ---- controls
   const canvas = el("canvas");
   const tip = el("div", { className: "pw-tip", hidden: true });
-  const chart = el("div", { className: "pw-chart", title: "Cuộn: zoom · Kéo: đo một đoạn · Shift + kéo: di chuyển · Nhấp đúp: xem trực tiếp" }, canvas, tip);
-  const overview = el("canvas", { className: "pw-mini", title: "Cả phiên · kéo để di chuyển khung đang xem" });
-  const source = el("select", { title: "Nguồn số liệu" },
-    el("option", { value: "log", textContent: "Từ log (V=.. I=..)" }),
-    el("option", { value: "scpi", textContent: "Nguồn SCPI" }),
-    el("option", { value: "demo", textContent: "Giả lập" }));
-  const presets = [[5, "5 s"], [15, "15 s"], [0, "Cả phiên"]].map(([seconds, text]) => {
-    const item = button(text, "Khoảng thời gian", () => choose(seconds));
+  const chart = el("div", { className: "pw-chart", title: "Scroll: zoom · Drag: measure a range · Shift + drag: pan · Double-click: live view" }, canvas, tip);
+  const overview = el("canvas", { className: "pw-mini", title: "Whole session · drag to move the viewed window" });
+  const source = el("select", { title: "Data source" },
+    el("option", { value: "log", textContent: "From log (V=.. I=..)" }),
+    el("option", { value: "scpi", textContent: "SCPI supply" }),
+    el("option", { value: "demo", textContent: "Simulated" }));
+  const presets = [[5, "5 s"], [15, "15 s"], [0, "Whole session"]].map(([seconds, text]) => {
+    const item = button(text, "Time span", () => choose(seconds));
     item.dataset.span = seconds;
     return item;
   });
   let spanSeconds = 0;
-  const compare = button("So với lần chạy trước", "Vẽ dòng điện của lần chạy trước (từ lần boot trước) làm đường xám", () => {
-    if (!previousRun.length) return notify("Chưa có lần chạy trước: cần một lần boot lại hoặc Xoá số liệu");
+  const compare = button("Compare with previous run", "Draw the current of the previous run (since the previous boot) as a grey line", () => {
+    if (!previousRun.length) return notify("No previous run yet: needs a reboot or Clear data");
     comparing = compare.classList.toggle("on");
     schedule();
   });
-  const live = button("▶ Chạy trực tiếp", "Quay lại thời gian thực");
+  const live = button("▶ Go live", "Return to real time");
   live.hidden = true;
-  const pause = button("⏸", "Tạm dừng ghi số liệu");
+  const pause = button("⏸", "Pause recording");
   const number = (step) => el("input", { type: "number", min: 0, step, placeholder: "--" });
   const setVolts = number(0.01), setAmps = number(0.001), limit = number(10);
   limit.value = 180;
@@ -136,21 +136,21 @@ function makePower(send, isOpen, jump, print) {
     showIssues([]);
     schedule();
   };
-  const save = button("Lưu CSV", "Lưu số liệu ra file", () => {
-    if (!samples.length) return notify("Chưa có số liệu");
+  const save = button("Save CSV", "Save the data to a file", () => {
+    if (!samples.length) return notify("No data yet");
     const lines = samples.map((s) => `${((s.t - start) / 1000).toFixed(3)},${s.v},${s.i}`);
     download(`power-${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}.csv`, ["seconds,volts,amps", ...lines].join("\n"));
   });
   const field = (label, input, unit) => el("label", {}, label, input, unit);
   const menu = el("details", { className: "pw-menu" },
-    el("summary", { textContent: "⋯", title: "Thêm" }),
-    el("div", {}, field("Set", setVolts, "V"), field("Set", setAmps, "A"), save, button("Xoá số liệu", "Xoá số liệu và mốc", reset)));
+    el("summary", { textContent: "⋯", title: "More" }),
+    el("div", {}, field("Set", setVolts, "V"), field("Set", setAmps, "A"), save, button("Clear data", "Clear the data and markers", reset)));
 
   const node = el("div", { className: "power", hidden: true },
     el("div", { className: "pw-top" }, ...presets, live, compare,
-      el("label", { className: "pw-limit" }, "Ngưỡng", limit, "mA"),
-      el("span", { className: "pw-keys", textContent: "Kéo: đo đoạn · Lăn: zoom · Nhấp đúp: xem hết" }), pause, source, menu),
-    facts, issues, hint, chart, el("div", { className: "pw-session" }, el("span", { textContent: "Phiên" }), overview));
+      el("label", { className: "pw-limit" }, "Limit", limit, "mA"),
+      el("span", { className: "pw-keys", textContent: "Drag: measure · Wheel: zoom · Double-click: show all" }), pause, source, menu),
+    facts, issues, hint, chart, el("div", { className: "pw-session" }, el("span", { textContent: "Session" }), overview));
 
   // ---- data
   function add(volt, amp, t = Date.now()) {
@@ -200,16 +200,16 @@ function makePower(send, isOpen, jump, print) {
     if (state) found = [state, "#8089a6", null, true];
     if (!found && level === "error") {
       const tag = text.match(/^E \(\d+\) ([\w-]+):/)?.[1];
-      found = [tag ? "Lỗi " + tag.toUpperCase() : "Lỗi", "#fb7185"];
+      found = [tag ? "Error " + tag.toUpperCase() : "Error", "#fb7185"];
     }
     if (!found) return;
     let [label, colour, , isState] = found;
-    if (label === "Boot" && events.some((e) => e.label.startsWith("Boot") && t - e.t >= MERGE_MS)) label = "Boot lại";
-    else if (label === "Boot" && events.some((e) => e.label === "Boot lại" && t - e.t < MERGE_MS)) return;
+    if (label === "Boot" && events.some((e) => e.label.startsWith("Boot") && t - e.t >= MERGE_MS)) label = "Reboot";
+    else if (label === "Boot" && events.some((e) => e.label === "Reboot" && t - e.t < MERGE_MS)) return;
     const previous = events.findLast((event) => event.label === label);
     if (previous && Math.abs(t - previous.t) < MERGE_MS) return;
     if (label.startsWith("Boot")) { keepRun(); runStart = t; }
-    events.push({ t, label, colour, phase: isState ? label : PHASE_OF[label], bad: level === "error" || level === "crash" || label === "Brownout" || label === "Crash" || label.startsWith("Lỗi") });
+    events.push({ t, label, colour, phase: isState ? label : PHASE_OF[label], bad: level === "error" || level === "crash" || label === "Brownout" || label === "Crash" || label.startsWith("Error") });
     if (events.length > MAX_EVENTS) events.shift();
     schedule();
   }
@@ -261,7 +261,7 @@ function makePower(send, isOpen, jump, print) {
 
   // Things worth looking at, oldest first.
   function findIssues() {
-    const found = events.filter((e) => e.bad).map((e) => ({ t: e.t, title: `✕ ${e.label} (từ log)` }));
+    const found = events.filter((e) => e.bad).map((e) => ({ t: e.t, title: `✕ ${e.label} (from log)` }));
     const max = threshold();
     const volts = samples.map((s) => s.v).filter((v) => v > 0).sort((a, b) => a - b);
     const floor = volts.length ? volts[Math.floor(volts.length / 2)] * SAG : 0;
@@ -272,10 +272,10 @@ function makePower(send, isOpen, jump, print) {
           if (s.t - over.end > 100) over.count++;
         } else found.push((over = { t: s.t, count: 1 }));
         over.end = s.t;
-        over.title = `▲ Dòng vượt ${limit.value} mA` + (over.count > 1 ? ` (${over.count} lần)` : "");
+        over.title = `▲ Current above ${limit.value} mA` + (over.count > 1 ? ` (${over.count} times)` : "");
       }
       if (s.v > 0 && s.v < floor) {
-        if (!sag || s.t - sag.end > MERGE_MS) found.push((sag = { t: s.t, title: `⚠ Sụt áp dưới ${floor.toFixed(1)} V` }));
+        if (!sag || s.t - sag.end > MERGE_MS) found.push((sag = { t: s.t, title: `⚠ Voltage dip below ${floor.toFixed(1)} V` }));
         sag.end = s.t;
       }
     }
@@ -287,7 +287,7 @@ function makePower(send, isOpen, jump, print) {
     if (key === issueKey) return;
     issueKey = key;
     issues.hidden = false;
-    issues.replaceChildren(el("span", { textContent: `Bất thường ${found.length}` }),
+    issues.replaceChildren(el("span", { textContent: `Anomalies ${found.length}` }),
       ...found.map((f) => el("button", {
         onclick: () => { zoom = Math.min(viewSpan(), 5000); presets.forEach((p) => p.classList.remove("on")); cursor = f.t; freeze(f.t + zoom / 2); schedule(); jump(f.t); },
       }, f.title, el("small", { textContent: seconds(f.t, 2).replace("s", " s") }))));
@@ -297,27 +297,27 @@ function makePower(send, isOpen, jump, print) {
     const range = selection ?? [begin, end];
     const m = measure(samples, ...range);
     if (!m) {
-      return facts.replaceChildren(...["Đang xem", "Trung bình", "Đỉnh", "Thấp nhất", "Áp thấp nhất", "Điện lượng"]
+      return facts.replaceChildren(...["Viewing", "Average", "Peak", "Lowest", "Lowest voltage", "Charge"]
         .map((label) => el("span", {}, label, el("b", { textContent: "—" }))));
     }
     const other = comparing ? measure(previousRun.map((s) => ({ t: s.t + runStart, i: s.i, v: 0 })), ...range) : null;
     const fact = (label, value, unit, delta) => el("span", {}, label, el("b", { textContent: value }), unit,
       ...(delta === undefined ? [] : [el("small", { textContent: ` ${delta >= 0 ? "+" : ""}${delta.toFixed(1)}` })]));
     facts.replaceChildren(
-      fact(selection ? "Đoạn đo" : "Đang xem", ((range[1] - range[0]) / 1000).toFixed(2), "s"),
-      fact("Trung bình", milli(m.average), "mA", other ? (m.average - other.average) * 1000 : undefined),
-      fact("Đỉnh", milli(m.peak), "mA", other ? (m.peak - other.peak) * 1000 : undefined),
-      fact("Thấp nhất", milli(m.low), "mA"), fact("Áp thấp nhất", m.volts.toFixed(2), "V"),
-      fact("Điện lượng", m.mAh.toFixed(3), "mAh"),
+      fact(selection ? "Measured" : "Viewing", ((range[1] - range[0]) / 1000).toFixed(2), "s"),
+      fact("Average", milli(m.average), "mA", other ? (m.average - other.average) * 1000 : undefined),
+      fact("Peak", milli(m.peak), "mA", other ? (m.peak - other.peak) * 1000 : undefined),
+      fact("Lowest", milli(m.low), "mA"), fact("Lowest voltage", m.volts.toFixed(2), "V"),
+      fact("Charge", m.mAh.toFixed(3), "mAh"),
       ...(selection ? [
-        button("Phóng vào đoạn", "Phóng to đoạn đang đo", () => {
+        button("Zoom to range", "Zoom to the measured range", () => {
           zoom = Math.max(selection[1] - selection[0], 1000);
           presets.forEach((p) => p.classList.remove("on"));
           freeze((selection[0] + selection[1]) / 2 + zoom / 2);
           selection = null;
           schedule();
         }),
-        button("✕ bỏ đoạn đo", "Bỏ đoạn đang đo", () => { selection = null; schedule(); }),
+        button("✕ clear range", "Clear the measured range", () => { selection = null; schedule(); }),
       ] : []));
   }
 
@@ -430,7 +430,7 @@ function makePower(send, isOpen, jump, print) {
     // state strip
     const changes = events.filter((e) => e.phase);
     // Until the log names a state, the board is simply running.
-    if (samples.length && (!changes.length || changes[0].t - origin > 500)) changes.unshift({ t: origin, phase: "Đang chạy" });
+    if (samples.length && (!changes.length || changes[0].t - origin > 500)) changes.unshift({ t: origin, phase: "Running" });
     for (const [n, event] of changes.entries()) {
       const next = changes[n + 1]?.t ?? (samples.at(-1)?.t ?? end);
       if (next < begin || event.t > end) continue;
@@ -453,8 +453,8 @@ function makePower(send, isOpen, jump, print) {
       rule(left, yV(v), left + w, yV(v), "#1c212c");
       write(v.toFixed(1), 4, yV(v));
     }
-    write("Dòng (mA)", left + 4, current.y + 7, "#e5e8f0");
-    write("Áp (V)", left + 4, voltage.y + 7, "#e5e8f0");
+    write("Current (mA)", left + 4, current.y + 7, "#e5e8f0");
+    write("Volt (V)", left + 4, voltage.y + 7, "#e5e8f0");
 
     // time axis, on round seconds
     const span = range / 1000;
@@ -471,7 +471,7 @@ function makePower(send, isOpen, jump, print) {
     }
     if (max !== null) {
       rule(left, yI(max), left + w, yI(max), "#f4707f99", [4, 4]);
-      write("ngưỡng", left + w - 2, yI(max) - 8, "#f4707f", "right");
+      write("limit", left + w - 2, yI(max) - 8, "#f4707f", "right");
     }
 
     ctx.save();
@@ -525,8 +525,8 @@ function makePower(send, isOpen, jump, print) {
     }
     if (!shown.length) {
       const lines = source.value === "log"
-        ? ["Log chưa có số đo nên chưa vẽ được", "Firmware cần in dạng: V=5.02 I=38.5mA (cần cảm biến như INA219)"]
-        : ["Chưa có số liệu dòng điện"];
+        ? ["The log has no readings yet, so nothing can be drawn", "Firmware must print: V=5.02 I=38.5mA (needs a sensor such as an INA219)"]
+        : ["No current data yet"];
       lines.forEach((line, n) => write(line, left + w / 2, current.y + current.h / 2 + n * 18, "#848b9e", "center"));
     }
   }
@@ -628,13 +628,13 @@ function makePower(send, isOpen, jump, print) {
     // Stop when the pane is closed or the view is hidden.
     if (!node.isConnected || node.hidden) { clearInterval(timer); timer = null; return; }
     if (source.value === "scpi" && !paused) {
-      if (!isOpen()) hint.textContent = "Chưa kết nối cổng của nguồn.";
+      if (!isOpen()) hint.textContent = "The supply port is not connected.";
       else if (unanswered < MAX_UNANSWERED) {
         unanswered++;
         hint.textContent = "";
         send(SCPI_QUERY);
       } else {
-        hint.textContent = "Thiết bị này không trả lời SCPI, đã ngừng hỏi. Kiểm tra đúng cổng của nguồn rồi chọn ⋯ › Xoá số liệu để thử lại.";
+        hint.textContent = "This device does not answer SCPI, so polling stopped. Check you picked the supply's port, then choose ⋯ › Clear data to try again.";
       }
     }
     if (frozen === null) schedule();

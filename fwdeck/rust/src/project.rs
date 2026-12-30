@@ -116,7 +116,7 @@ pub fn detect(directory: &str, env: Option<&str>) -> Result<Project> {
     let expanded = util::expand_home(directory.trim());
     let root = PathBuf::from(&expanded);
     if directory.trim().is_empty() || !root.is_dir() {
-        return err(format!("Không tìm thấy thư mục: {}", if directory.is_empty() { "(trống)" } else { directory }));
+        return err(format!("Folder not found: {}", if directory.is_empty() { "(empty)" } else { directory }));
     }
     let root = util::io(root.canonicalize())?;
     let dir = root.to_string_lossy().into_owned();
@@ -133,7 +133,7 @@ pub fn detect(directory: &str, env: Option<&str>) -> Result<Project> {
     if root.join("platformio.ini").is_file() {
         let envs = platformio_envs(&read_text(root.join("platformio.ini")));
         let Some(first) = envs.first() else {
-            return err("platformio.ini không có [env:...] nào");
+            return err("platformio.ini has no [env:...] section");
         };
         let (chosen, options) = envs.iter().find(|(n, _)| Some(n.as_str()) == env).unwrap_or(first);
         let pio = quote(&chips::find_tool("pio").unwrap_or_else(|| "pio".into()));
@@ -169,7 +169,7 @@ pub fn detect(directory: &str, env: Option<&str>) -> Result<Project> {
             info.clean = format!("{CD} {q} && make clean");
         }
     } else {
-        return err("Không nhận ra project. Hỗ trợ PlatformIO, ESP-IDF, Zephyr, Makefile, CubeMX.");
+        return err("Project not recognised. Supported: PlatformIO, ESP-IDF, Zephyr, Makefile, CubeMX.");
     }
 
     find_artifacts(&mut info, &root);

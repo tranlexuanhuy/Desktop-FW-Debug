@@ -18,13 +18,13 @@ struct Example {
 static EXAMPLES: &[Example] = &[
     Example {
         id: "blink",
-        title: "Blink: nháy đèn LED",
-        level: "Cơ bản",
-        description: "Bật tắt đèn LED trên board mỗi 500 ms. Chương trình đầu tiên để biết board và đường nạp hoạt động.",
-        learn: &["pinMode, digitalWrite", "delay", "Cấu trúc setup() và loop()"],
+        title: "Blink: flash an LED",
+        level: "Beginner",
+        description: "Turns the board LED on and off every 500 ms. A first program to check that the board and the flashing path work.",
+        learn: &["pinMode, digitalWrite", "delay", "The setup() and loop() structure"],
         source: r#"#include <Arduino.h>
 
-// Một số board không định nghĩa sẵn chân LED, sửa số này theo board của bạn.
+// Some boards do not define an LED pin. Change this number to match your board.
 #ifndef LED_BUILTIN
 #define LED_BUILTIN 2
 #endif
@@ -43,10 +43,10 @@ void loop() {
     },
     Example {
         id: "serial-hello",
-        title: "Serial: in chữ ra Terminal",
-        level: "Cơ bản",
-        description: "In một dòng mỗi giây ra cổng serial. Mở tab Terminal ở 115200 baud để thấy kết quả, và gõ chữ để board trả lời lại.",
-        learn: &["Serial.begin, Serial.println", "Đọc dữ liệu từ máy tính", "Chọn đúng baud"],
+        title: "Serial: print text to the Terminal",
+        level: "Beginner",
+        description: "Prints one line per second to the serial port. Open the Terminal tab at 115200 baud to see it, and type text to get an answer back.",
+        learn: &["Serial.begin, Serial.println", "Reading data from the computer", "Choosing the right baud rate"],
         source: r#"#include <Arduino.h>
 
 unsigned long last = 0;
@@ -54,30 +54,30 @@ int count = 0;
 
 void setup() {
   Serial.begin(115200);
-  Serial.println("Xin chao tu FW Deck!");
+  Serial.println("Hello from FW Deck!");
 }
 
 void loop() {
   if (millis() - last >= 1000) {
     last = millis();
-    Serial.printf("Da chay %d giay\n", ++count);
+    Serial.printf("Running for %d seconds\n", ++count);
   }
   while (Serial.available()) {
     char c = Serial.read();
-    Serial.printf("Ban vua gui: %c\n", c);
+    Serial.printf("You sent: %c\n", c);
   }
 }
 "#,
     },
     Example {
         id: "button",
-        title: "Nút bấm: đọc chân vào",
-        level: "Cơ bản",
-        description: "Đọc một nút nối chân BUTTON_PIN xuống GND, in trạng thái ra Terminal khi bấm hoặc nhả.",
-        learn: &["INPUT_PULLUP", "Đọc digitalRead", "Chống dội nút (debounce)"],
+        title: "Button: read an input pin",
+        level: "Beginner",
+        description: "Reads a button wired from BUTTON_PIN to GND and prints its state to the Terminal when pressed or released.",
+        learn: &["INPUT_PULLUP", "Using digitalRead", "Button debounce"],
         source: r#"#include <Arduino.h>
 
-// Nối một nút giữa chân này và GND. Sửa số chân theo board của bạn.
+// Wire a button between this pin and GND. Change the pin number to match your board.
 #define BUTTON_PIN 4
 
 int lastState = HIGH;
@@ -93,17 +93,17 @@ void loop() {
   if (state != lastState && millis() - lastChange > 30) {
     lastChange = millis();
     lastState = state;
-    Serial.println(state == LOW ? "Nut dang BAM" : "Nut da NHA");
+    Serial.println(state == LOW ? "Button PRESSED" : "Button RELEASED");
   }
 }
 "#,
     },
     Example {
         id: "wifi-scan",
-        title: "Wi-Fi: quét mạng xung quanh",
-        level: "Trung bình",
-        description: "Quét và in danh sách mạng Wi-Fi 2.4 GHz kèm cường độ sóng. Chỉ chạy trên ESP32 và ESP8266.",
-        learn: &["WiFi.scanNetworks", "RSSI là gì", "Chế độ Station"],
+        title: "Wi-Fi: scan nearby networks",
+        level: "Intermediate",
+        description: "Scans for 2.4 GHz Wi-Fi networks and prints them with signal strength. Runs on ESP32 and ESP8266 only.",
+        learn: &["WiFi.scanNetworks", "What RSSI is", "Station mode"],
         source: r#"#include <Arduino.h>
 #if defined(ESP8266)
 #include <ESP8266WiFi.h>
@@ -119,12 +119,12 @@ void setup() {
 }
 
 void loop() {
-  Serial.println("Dang quet...");
+  Serial.println("Scanning...");
   int n = WiFi.scanNetworks();
   for (int i = 0; i < n; i++) {
     Serial.printf("%2d. %-32s %4d dBm\n", i + 1, WiFi.SSID(i).c_str(), WiFi.RSSI(i));
   }
-  Serial.printf("Tim thay %d mang\n\n", n);
+  Serial.printf("Found %d networks\n\n", n);
   delay(5000);
 }
 "#,
@@ -172,7 +172,7 @@ pub fn list() -> Value {
 }
 
 fn platformio_ini(key: &str) -> Result<String> {
-    let (platform, board) = pio_target(key).ok_or_else(|| format!("Chưa có project mẫu cho chip {key}"))?;
+    let (platform, board) = pio_target(key).ok_or_else(|| format!("No starter project for chip {key}"))?;
     let mut ini = format!("[env:{board}]\nplatform = {platform}\nboard = {board}\nframework = arduino\nmonitor_speed = 115200\n");
     if key == "esp32c3" || key == "esp32s3" || key == "esp32c6" {
         // The USB port of these chips is the chip itself: without this flag Serial prints nothing.
@@ -188,23 +188,23 @@ fn safe_folder(name: &str) -> Result<String> {
         && name.len() <= 64
         && !name.starts_with('.')
         && name.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_');
-    if ok { Ok(name.to_string()) } else { err("Tên thư mục chỉ gồm chữ, số, dấu - và _") }
+    if ok { Ok(name.to_string()) } else { err("The folder name may only contain letters, digits, - and _") }
 }
 
 /// Write the project under `parent/name`. Never touches an existing project.
 pub fn create(id: &str, chip: &str, parent: &str, name: &str) -> Result<Value> {
-    let example = EXAMPLES.iter().find(|e| e.id == id).ok_or("Không có ví dụ này")?;
+    let example = EXAMPLES.iter().find(|e| e.id == id).ok_or("No such example")?;
     if !supports(example, chip) {
-        return err("Ví dụ này chưa hỗ trợ chip đã chọn");
+        return err("This example does not support the selected chip");
     }
     let parent = PathBuf::from(crate::util::expand_home(parent));
     if !parent.is_dir() {
-        return err("Thư mục cha không tồn tại");
+        return err("The parent folder does not exist");
     }
     let folder = if name.trim().is_empty() { format!("{id}-{chip}") } else { safe_folder(name)? };
     let dir = parent.join(folder);
     if dir.join("platformio.ini").exists() || dir.join("src").exists() {
-        return err("Thư mục này đã có project. Đổi tên khác để không ghi đè.");
+        return err("This folder already has a project. Use another name so nothing is overwritten.");
     }
     write_project(&dir, &platformio_ini(chip)?, example.source)?;
     Ok(json!({"dir": dir.to_string_lossy(), "board": pio_target(chip).map(|t| t.1)}))

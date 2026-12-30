@@ -60,7 +60,7 @@ impl Updates {
                 }
                 Ok(None) => updates.set("none", String::new()),
                 Err(e) => {
-                    eprintln!("Không kiểm tra được bản mới: {e}");
+                    eprintln!("Could not check for updates: {e}");
                     updates.set("none", String::new());
                 }
             }
@@ -68,7 +68,7 @@ impl Updates {
     }
 
     pub fn download(self: &Arc<Self>) -> Result<()> {
-        let Some(update) = self.found.lock().unwrap().clone() else { return err("Chưa có bản mới") };
+        let Some(update) = self.found.lock().unwrap().clone() else { return err("No update available") };
         {
             let mut status = self.status.lock().unwrap();
             if status.state != "available" {
@@ -98,7 +98,7 @@ impl Updates {
                     *updates.package.lock().unwrap() = bytes;
                     updates.set("ready", String::new());
                 }
-                Err(e) => updates.set("available", format!("Tải bản mới lỗi: {e}")),
+                Err(e) => updates.set("available", format!("Download failed: {e}")),
             }
         });
         Ok(())
@@ -107,12 +107,12 @@ impl Updates {
     /// Replace the app with the downloaded version and start it again.
     pub fn install(self: &Arc<Self>) -> Result<()> {
         let (Some(update), Some(window)) = (self.found.lock().unwrap().clone(), self.window.get().cloned()) else {
-            return err("Chưa tải bản mới");
+            return err("The update has not been downloaded");
         };
         {
             let mut status = self.status.lock().unwrap();
             if status.state != "ready" {
-                return err("Chưa tải bản mới");
+                return err("The update has not been downloaded");
             }
             status.state = "installing";
         }
@@ -123,7 +123,7 @@ impl Updates {
             let package = updates.package.lock().unwrap().clone();
             match update.install(package) {
                 Ok(()) => window.request_restart(),
-                Err(e) => updates.set("ready", format!("Cài bản mới lỗi: {e}")),
+                Err(e) => updates.set("ready", format!("Install failed: {e}")),
             }
         });
         Ok(())
@@ -133,9 +133,9 @@ impl Updates {
 #[cfg(not(feature = "app"))]
 impl Updates {
     pub fn download(self: &Arc<Self>) -> Result<()> {
-        err("Bản này không tự cập nhật được")
+        err("This build cannot update itself")
     }
     pub fn install(self: &Arc<Self>) -> Result<()> {
-        err("Bản này không tự cập nhật được")
+        err("This build cannot update itself")
     }
 }

@@ -35,8 +35,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
-  <key>NSLocalNetworkUsageDescription</key><string>Tìm và cập nhật firmware cho thiết bị trong mạng nội bộ.</string>
-  <key>NSBluetoothAlwaysUsageDescription</key><string>Cập nhật firmware cho thiết bị qua Bluetooth LE.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Find and update firmware on devices in the local network.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Update firmware on devices over Bluetooth LE.</string>
 </dict>
 </plist>
 PLIST

@@ -69,17 +69,17 @@ fn read(path: &Path) -> Result<Option<toml::Table>> {
         return Ok(None);
     }
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    read_text(path).parse().map(Some).map_err(|e| format!("{name} sai cú pháp: {e}"))
+    read_text(path).parse().map(Some).map_err(|e| format!("{name} has a syntax error: {e}"))
 }
 
 fn section<T: serde::de::DeserializeOwned + Default>(table: &toml::Table, key: &str) -> Result<Option<T>> {
-    table.get(key).map(|v| v.clone().try_into().map_err(|e| format!("[{key}] không hợp lệ: {e}"))).transpose()
+    table.get(key).map(|v| v.clone().try_into().map_err(|e| format!("[{key}] is invalid: {e}"))).transpose()
 }
 
 fn project_dir(dir: &str) -> Result<PathBuf> {
     let path = PathBuf::from(expand_home(dir.trim()));
     if dir.trim().is_empty() || !path.is_dir() {
-        return err("Chọn thư mục dự án trước");
+        return err("Choose a project folder first");
     }
     Ok(path)
 }
@@ -147,10 +147,10 @@ pub fn save(dir: &str, config: &Config) -> Result<()> {
 fn plain<'a>(value: &'a str, what: &str) -> Result<&'a str> {
     let value = value.trim();
     if value.is_empty() {
-        return err(format!("Nhập {what} của board"));
+        return err(format!("Enter the board's {what}"));
     }
     if value.starts_with('-') || value.contains(|c: char| c.is_whitespace() || c == '@') {
-        return err(format!("{what} không hợp lệ: {value}"));
+        return err(format!("Invalid {what}: {value}"));
     }
     Ok(value)
 }
@@ -222,7 +222,7 @@ fn tar_pack(root: &Path, files: &[String]) -> Result<String> {
         // join keeps an absolute path as it is.
         let path = root.join(expand_home(file));
         let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
-            return err(format!("File không hợp lệ: {file}"));
+            return err(format!("Invalid file: {file}"));
         };
         let name = format!("./{}", name.to_string_lossy());
         pack += &format!(" -C {} {}", quote(&parent.to_string_lossy()), quote(&name));
@@ -235,7 +235,7 @@ fn tar_pack(root: &Path, files: &[String]) -> Result<String> {
 fn copy_step(root: &Path, config: &Config) -> Result<Step> {
     let dest = config.deploy.dest.trim();
     if dest.is_empty() {
-        return err("Nhập thư mục đích trên board");
+        return err("Enter the destination folder on the board");
     }
     let pack = tar_pack(root, &config.deploy.files)?;
     let unpack = format!("mkdir -p {0} && tar -C {0} -xof -", quote(dest));
@@ -274,9 +274,9 @@ fn cross_prefix(config: &Config) -> Result<String> {
     let (ok, out) = run_captured(&remote(&config.target, "uname -m")?, Duration::from_secs(12));
     let machine = out.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("");
     if !ok {
-        return err("Không hỏi được kiến trúc CPU của board. Kiểm tra IP và khoá SSH.");
+        return err("Could not read the board's CPU architecture. Check the IP address and the SSH key.");
     }
-    let Some((arch, arm)) = go_arch(machine) else { return err(format!("Chưa hỗ trợ kiến trúc {machine}")) };
+    let Some((arch, arm)) = go_arch(machine) else { return err(format!("Unsupported architecture {machine}")) };
     let arm = if arm.is_empty() { String::new() } else { format!("GOARM={arm} ") };
     Ok(format!("GOOS=linux GOARCH={arch} {arm}CGO_ENABLED=0 "))
 }
@@ -310,7 +310,7 @@ fn copy_stages(dir: &str, config: &Config) -> Result<Vec<Stage>> {
     }
     let dest = deploy.dest.trim();
     if dest.is_empty() {
-        return err("Nhập thư mục đích trên board");
+        return err("Enter the destination folder on the board");
     }
     if builds_on_board(deploy) {
         // The files are already on the board, inside the build folder.
@@ -365,8 +365,8 @@ fn run_script(config: &Config, dir: &str) -> String {
     let (log, pid) = (quote(&log_path(dir)), quote(&pid_path(dir)));
     format!(
         "{enter}; {kill}; (setsid sh -c {cmd} >{log} 2>&1 </dev/null & echo $! >{pid}); sleep 1; \
-         if kill -0 $(cat {pid}) 2>/dev/null; then echo \"● Đang chạy, PID $(cat {pid})\"; \
-         else echo \"✗ Chương trình thoát ngay. Log:\"; tail -n 20 {log}; exit 1; fi",
+         if kill -0 $(cat {pid}) 2>/dev/null; then echo \"● Running, PID $(cat {pid})\"; \
+         else echo \"✗ The program exited immediately. Log:\"; tail -n 20 {log}; exit 1; fi",
         enter = enter(&deploy.dest),
         kill = kill_own(dir),
         cmd = quote(command)
@@ -384,9 +384,9 @@ fn stop_script(config: &Config, dir: &str) -> Result<String> {
         return Ok(privileged(&config.target, &format!("systemctl stop {rest}")));
     }
     if is_managed(run) {
-        return err("Chưa có lệnh dừng. Thêm lệnh dừng trong mục Lệnh.");
+        return err("No stop command. Add one under Commands.");
     }
-    Ok(format!("{}; echo \"■ Đã dừng\"", kill_own(dir)))
+    Ok(format!("{}; echo \"■ Stopped\"", kill_own(dir)))
 }
 
 fn log_script(config: &Config, dir: &str) -> Result<String> {
@@ -395,7 +395,7 @@ fn log_script(config: &Config, dir: &str) -> Result<String> {
         return Ok(format!("{}; {}", enter(&config.deploy.dest), privileged(&config.target, log)));
     }
     if config.deploy.restart.trim().is_empty() {
-        return err("Chưa có lệnh chạy nên chưa có log");
+        return err("No run command, so there is no log");
     }
     Ok(format!("touch {0} && tail -n 200 -F {0}", quote(&log_path(dir))))
 }
@@ -424,13 +424,13 @@ fn apt_package(tool: &str) -> Option<&'static str> {
 fn install_stages(config: &Config, tools: &[String]) -> Result<Vec<Stage>> {
     let mut packages: Vec<&str> = Vec::new();
     for tool in tools {
-        let package = apt_package(tool).ok_or_else(|| format!("Không có gói cho {tool}"))?;
+        let package = apt_package(tool).ok_or_else(|| format!("No package for {tool}"))?;
         if !packages.contains(&package) {
             packages.push(package);
         }
     }
     if packages.is_empty() {
-        return err("Chưa chọn gói nào để cài");
+        return err("No package selected to install");
     }
     let sudo = if config.target.user.trim() == "root" { "" } else { "sudo -n " };
     let script = format!(
@@ -452,21 +452,21 @@ pub fn plan(dir: &str, config: &Config, action: &str, packages: &[String]) -> Re
                 steps.push(stage("run", remote_step(&config.target, &run_script(config, dir))?));
             }
             if steps.is_empty() {
-                return err("Chưa có gì để làm: không nhận ra cách build hay chạy dự án này");
+                return err("Nothing to do: the build and run commands for this project were not recognised");
             }
             Ok(steps)
         }
         "build" => {
             let steps = build_stages(dir, config)?;
-            if steps.is_empty() { err("Dự án này không cần build") } else { Ok(steps) }
+            if steps.is_empty() { err("This project needs no build") } else { Ok(steps) }
         }
         "deploy" => {
             let steps = copy_stages(dir, config)?;
-            if steps.is_empty() { err("Chưa có file nào để chép lên board") } else { Ok(steps) }
+            if steps.is_empty() { err("No files to copy to the board") } else { Ok(steps) }
         }
         "run" | "restart" => {
             if deploy.restart.trim().is_empty() {
-                return err("Chưa có lệnh chạy");
+                return err("No run command");
             }
             Ok(vec![stage("run", remote_step(&config.target, &run_script(config, dir))?)])
         }
@@ -475,7 +475,7 @@ pub fn plan(dir: &str, config: &Config, action: &str, packages: &[String]) -> Re
         "journal" => one(Ok("journalctl -f -n 200".into())),
         "dmesg" => one(Ok("dmesg -w".into())),
         "install" => install_stages(config, packages),
-        _ => err("Lệnh không hỗ trợ"),
+        _ => err("Unsupported command"),
     }
 }
 
@@ -547,11 +547,11 @@ fn parse_probe(output: &str) -> (String, String, Vec<String>) {
 fn failure_state(output: &str) -> (&'static str, &'static str) {
     let text = output.to_lowercase();
     if text.contains("permission denied") || text.contains("no more authentication methods") {
-        ("need_key", "Board chưa nhận khoá SSH")
+        ("need_key", "The board does not have the SSH key yet")
     } else if text.contains("remote host identification has changed") {
-        ("unreachable", "Khoá của board đã đổi. Xoá dòng cũ trong ~/.ssh/known_hosts")
+        ("unreachable", "The board's key has changed. Remove the old entry from ~/.ssh/known_hosts")
     } else {
-        ("unreachable", "Không kết nối được tới board")
+        ("unreachable", "Cannot connect to the board")
     }
 }
 
@@ -573,7 +573,7 @@ pub fn probe(config: &Config) -> Value {
 // ------------------------------------------------------ key and sources
 
 fn ensure_key() -> Result<PathBuf> {
-    let data = DATA.get().ok_or("Chưa có thư mục dữ liệu")?;
+    let data = DATA.get().ok_or("No data folder")?;
     let dir = data.join("ssh");
     io(std::fs::create_dir_all(&dir))?;
     #[cfg(unix)]
@@ -588,7 +588,7 @@ fn ensure_key() -> Result<PathBuf> {
             .to_vec();
         let (ok, out) = run_captured(&argv, Duration::from_secs(20));
         if !ok {
-            return err(format!("Không tạo được khoá SSH: {}", out.trim()));
+            return err(format!("Could not create the SSH key: {}", out.trim()));
         }
     }
     Ok(key)
@@ -635,9 +635,9 @@ fn repo_name(url: &str) -> String {
 pub fn clone(url: &str) -> Result<String> {
     let url = url.trim();
     if !clone_url_ok(url) {
-        return err("Link Git không hợp lệ. Dùng link https://... hoặc git@...");
+        return err("Invalid Git link. Use an https://... or git@... link");
     }
-    let sources = DATA.get().ok_or("Chưa có thư mục dữ liệu")?.join("sources");
+    let sources = DATA.get().ok_or("No data folder")?.join("sources");
     io(std::fs::create_dir_all(&sources))?;
     let hash: String = Sha256::digest(url.as_bytes()).iter().take(3).map(|b| format!("{b:02x}")).collect();
     let dest = sources.join(format!("{}-{hash}", repo_name(url)));
@@ -660,7 +660,7 @@ pub fn clone(url: &str) -> Result<String> {
     let (ok, output) = run_captured(&argv, Duration::from_secs(180));
     if !ok {
         let tail: Vec<&str> = output.lines().rev().take(3).collect();
-        return err(format!("Không tải được dự án: {}", tail.into_iter().rev().collect::<Vec<_>>().join(" ").trim()));
+        return err(format!("Could not download the project: {}", tail.into_iter().rev().collect::<Vec<_>>().join(" ").trim()));
     }
     Ok(path)
 }
@@ -670,7 +670,7 @@ pub fn clone(url: &str) -> Result<String> {
 /// Send one local file into a folder on the board.
 pub fn push(config: &Config, local: &Path, dest: &str) -> Result<Vec<Step>> {
     let dest = dest.trim().trim_end_matches('/');
-    let name = local.file_name().ok_or("File không hợp lệ")?.to_string_lossy();
+    let name = local.file_name().ok_or("Invalid file")?.to_string_lossy();
     let command = format!("mkdir -p {} && cat > {}", quote(&format!("{dest}/")), quote(&format!("{dest}/{name}")));
     let line = format!("{} < {}", remote_line(&config.target, &command)?, quote(&local.to_string_lossy()));
     Ok(vec![Step::Shell(line)])
@@ -681,12 +681,12 @@ pub fn pull(config: &Config, path: &str, folder: &Path) -> Result<Vec<Step>> {
     let path = path.trim();
     let name = path.rsplit('/').next().unwrap_or("");
     if name.is_empty() || name == "." || name == ".." {
-        return err("Nhập đường dẫn file trên board");
+        return err("Enter the file path on the board");
     }
     let out = (0..1000)
         .map(|n| folder.join(if n == 0 { name.to_string() } else { format!("{n}-{name}") }))
         .find(|p| !p.exists())
-        .ok_or("Không tạo được file trong Downloads")?;
+        .ok_or("Could not create the file in Downloads")?;
     let command = format!("cat {}", quote(path));
     let line = format!("{} > {}", remote_line(&config.target, &command)?, quote(&out.to_string_lossy()));
     Ok(vec![Step::Shell(line)])
@@ -856,12 +856,12 @@ mod tests {
             (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned())
         };
         let (ok, out) = sh(&run_script(&config, &dir));
-        assert!(ok && out.contains("Đang chạy, PID"), "{out}");
+        assert!(ok && out.contains("Running, PID"), "{out}");
         assert!(read_text(log_path(&dir)).contains("hello-from-app"));
         let pid = read_text(pid_path(&dir)).trim().to_string();
         assert!(sh(&format!("kill -0 {pid}")).0);
         let (ok, out) = sh(&stop_script(&config, &dir).unwrap());
-        assert!(ok && out.contains("Đã dừng"), "{out}");
+        assert!(ok && out.contains("Stopped"), "{out}");
         std::thread::sleep(Duration::from_millis(300));
         assert!(!sh(&format!("kill -0 {pid} 2>/dev/null")).0, "process still alive");
         // A program that dies at once is reported with its log.

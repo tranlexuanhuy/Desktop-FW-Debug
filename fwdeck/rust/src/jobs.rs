@@ -145,7 +145,7 @@ impl Jobs {
         {
             let mut running = self.running.lock().unwrap();
             if running.contains_key(channel) {
-                return err("Đang có lệnh chạy ở khung này");
+                return err("A command is already running in this pane");
             }
             running.insert(channel.to_string(), job.clone());
         }
@@ -155,7 +155,7 @@ impl Jobs {
             let started = Instant::now();
             let released = port.as_deref().and_then(|p| ports.close(p).map(|baud| (p.to_string(), baud)));
             if let Some((name, _)) = &released {
-                events.publish(&channel, &format!("Tạm đóng monitor {name} để nạp"), "status");
+                events.publish(&channel, &format!("Closing monitor {name} while flashing"), "status");
             }
             let mut ok = true;
             let mut stage = String::new();
@@ -182,7 +182,7 @@ impl Jobs {
                     Ok(0) => {}
                     Ok(code) => {
                         let seconds = started.elapsed().as_secs_f64();
-                        events.publish(&channel, &format!("✗ Lỗi (exit {code}) sau {seconds:.1}s"), "fail");
+                        events.publish(&channel, &format!("✗ Failed (exit {code}) after {seconds:.1}s"), "fail");
                         ok = false;
                         break;
                     }
@@ -197,14 +197,14 @@ impl Jobs {
                 events.publish(&channel, &format!("{stage}:{}", if ok { "ok" } else { "fail" }), "step");
             }
             if ok {
-                events.publish(&channel, &format!("✓ Xong trong {:.1}s", started.elapsed().as_secs_f64()), "ok");
+                events.publish(&channel, &format!("✓ Done in {:.1}s", started.elapsed().as_secs_f64()), "ok");
             }
             running.lock().unwrap().remove(&channel);
             events.publish(&channel, if ok { "ok" } else { "fail" }, "done");
             if let Some((name, baud)) = released {
                 std::thread::sleep(Duration::from_secs(1)); // Native USB ports need a moment to come back.
                 if let Err(e) = ports.open(&name, baud) {
-                    events.publish(&name, &format!("Không mở lại được monitor: {e}"), "status");
+                    events.publish(&name, &format!("Could not reopen the monitor: {e}"), "status");
                 }
             }
         });

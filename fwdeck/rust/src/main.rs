@@ -58,7 +58,7 @@ fn main() {
     let app = match api::App::new(data_dir()) {
         Ok(app) => app,
         Err(e) => {
-            eprintln!("Không khởi động được: {e}");
+            eprintln!("Could not start: {e}");
             std::process::exit(1);
         }
     };
@@ -77,14 +77,14 @@ fn main() {
     let listener = match listener {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("Không mở được cổng {wanted}: {e}");
+            eprintln!("Could not open port {wanted}: {e}");
             std::process::exit(1);
         }
     };
     let url = format!("http://127.0.0.1:{}", listener.local_addr().expect("bound socket").port());
 
     if serve_only {
-        println!("FW Deck đang chạy tại {url}  (Ctrl+C để tắt)");
+        println!("FW Deck is running at {url}  (press Ctrl+C to quit)");
         server::serve(app, listener);
         return;
     }
