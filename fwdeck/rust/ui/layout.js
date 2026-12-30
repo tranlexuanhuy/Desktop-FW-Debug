@@ -4,7 +4,7 @@
 // Drag bars between neighbouring boxes; double-click restores the default size.
 function makeSplitters() {
   const sizes = load("box-sizes", {});
-  const boxes = $$("section:not(#monitor):not(#partition), section .stack, section .split, #partition .split");
+  const boxes = $$("section:not(#monitor):not(#partition):not(#linux), section .stack, section .split, #partition .split");
   boxes.forEach((box, boxNumber) => {
     const row = getComputedStyle(box).flexDirection === "row" || box.matches("section:not(.column), .split");
     const items = [...box.children].filter((c) => !c.matches(".col-toggle, .rz"));
