@@ -18,6 +18,7 @@ mod ports;
 mod production;
 mod project;
 mod pty;
+mod recipe;
 mod server;
 mod sizes;
 mod update;

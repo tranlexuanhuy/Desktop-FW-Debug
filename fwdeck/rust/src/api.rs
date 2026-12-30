@@ -84,6 +84,15 @@ fn parse<T: serde::de::DeserializeOwned>(value: &Value) -> Result<T> {
     serde_json::from_value(value.clone()).map_err(|e| format!("Dữ liệu không hợp lệ: {e}"))
 }
 
+/// Package names for the "install" action.
+fn packages(body: &Value) -> Vec<String> {
+    body["packages"].as_array().map(|list| list.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default()
+}
+
+fn unlabeled(steps: Vec<Step>) -> Vec<linux::Stage> {
+    steps.into_iter().map(|s| (String::new(), s)).collect()
+}
+
 fn fill_preset(command: &str, port: &str, dir: &str) -> Result<String> {
     let mut command = command.to_string();
     let dir = util::expand_home(dir);
@@ -111,6 +120,7 @@ fn safe_name(name: &str) -> String {
 impl App {
     pub fn new(data: PathBuf) -> Result<Arc<Self>> {
         io(std::fs::create_dir_all(data.join("uploads")))?;
+        linux::init(&data);
         let events = Arc::new(Events::default());
         let replies = Arc::new(AutoReply::load(data.join("autoreply.json")));
         let ports = Arc::new(Ports::new(events.clone(), replies.clone()));
@@ -251,13 +261,16 @@ impl App {
             },
             "/api/production/next" => |a, _| a.batch.next().map(|_| a.batch.status()),
             "/api/linux/load" => |_, b| {
-                let (config, saved) = linux::load(text(b, "dir"))?;
-                Ok(json!({"config": config, "saved": saved}))
+                let (config, saved, detected) = linux::load(text(b, "dir"))?;
+                Ok(json!({"config": config, "saved": saved, "info": linux::info(text(b, "dir"), &detected)}))
             },
+            "/api/linux/clone" => |_, b| linux::clone(text(b, "url")).map(|dir| json!({"dir": dir})),
+            "/api/linux/probe" => |_, b| Ok(linux::probe(&parse(&b["config"])?)),
+            "/api/linux/install-key" => App::install_key,
             "/api/linux/save" => |_, b| linux::save(text(b, "dir"), &parse(&b["config"])?).map(|_| json!({})),
             "/api/linux/plan" => |_, b| {
-                let steps = linux::plan(text(b, "dir"), &parse(&b["config"])?, text(b, "action"))?;
-                Ok(json!({"commands": steps.iter().map(Step::shown).collect::<Vec<_>>()}))
+                let steps = linux::plan(text(b, "dir"), &parse(&b["config"])?, text(b, "action"), &packages(b))?;
+                Ok(json!({"commands": steps.iter().map(|(_, s)| s.shown()).collect::<Vec<_>>()}))
             },
             "/api/linux/run" => App::linux_run,
             "/api/pty/open" => App::pty_open,
@@ -367,10 +380,10 @@ impl App {
         let steps = match action {
             "push" => {
                 let file = self.file(required(body, "file")?)?;
-                linux::push(&config, Path::new(&file.path), required(body, "dest")?)?
+                unlabeled(linux::push(&config, Path::new(&file.path), required(body, "dest")?)?)
             }
-            "pull" => linux::pull(&config, text(body, "path"), &PathBuf::from(util::home()).join("Downloads"))?,
-            _ => linux::plan(text(body, "dir"), &config, action)?,
+            "pull" => unlabeled(linux::pull(&config, text(body, "path"), &PathBuf::from(util::home()).join("Downloads"))?),
+            _ => linux::plan(text(body, "dir"), &config, action, &packages(body))?,
         };
         // A new log view replaces the one that is following.
         if channel == "linux-log" {
@@ -382,7 +395,15 @@ impl App {
                 std::thread::sleep(Duration::from_millis(100));
             }
         }
-        self.jobs.run(channel, steps, None, String::new())?;
+        self.jobs.run_stages(channel, steps, None, String::new())?;
+        Ok(json!({}))
+    }
+
+    fn install_key(&self, body: &Value) -> Result<Value> {
+        let config: linux::Config = parse(&body["config"])?;
+        let argv = linux::install_key_argv(&config.target)?;
+        let size = |key: &str| body[key].as_u64().unwrap_or(0).min(1000) as u16;
+        self.terminals.open("ssh", &argv, size("cols"), size("rows"))?;
         Ok(json!({}))
     }
 

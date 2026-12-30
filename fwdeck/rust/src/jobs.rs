@@ -135,6 +135,12 @@ impl Jobs {
 
     /// Run steps in order. Frees `port` while running and reopens it after.
     pub fn run(&self, channel: &str, steps: Vec<Step>, port: Option<String>, hide: String) -> Result<()> {
+        self.run_stages(channel, steps.into_iter().map(|s| (String::new(), s)).collect(), port, hide)
+    }
+
+    /// Like `run`, but steps carry a stage name. The page gets a `step` event
+    /// `name:run`, then `name:ok` or `name:fail`, as the stage starts and ends.
+    pub fn run_stages(&self, channel: &str, steps: Vec<(String, Step)>, port: Option<String>, hide: String) -> Result<()> {
         let job = Arc::new(Job::default());
         {
             let mut running = self.running.lock().unwrap();
@@ -152,10 +158,20 @@ impl Jobs {
                 events.publish(&channel, &format!("Tạm đóng monitor {name} để nạp"), "status");
             }
             let mut ok = true;
-            for step in &steps {
+            let mut stage = String::new();
+            for (label, step) in &steps {
                 if job.cancelled.load(Ordering::SeqCst) {
                     ok = false;
                     break;
+                }
+                if *label != stage {
+                    if !stage.is_empty() {
+                        events.publish(&channel, &format!("{stage}:ok"), "step");
+                    }
+                    stage = label.clone();
+                    if !stage.is_empty() {
+                        events.publish(&channel, &format!("{stage}:run"), "step");
+                    }
                 }
                 let mut shown = step.shown();
                 if !hide.is_empty() {
@@ -176,6 +192,9 @@ impl Jobs {
                         break;
                     }
                 }
+            }
+            if !stage.is_empty() {
+                events.publish(&channel, &format!("{stage}:{}", if ok { "ok" } else { "fail" }), "step");
             }
             if ok {
                 events.publish(&channel, &format!("✓ Xong trong {:.1}s", started.elapsed().as_secs_f64()), "ok");
