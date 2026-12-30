@@ -9,7 +9,7 @@ use crate::production::{Batch, Bench};
 use crate::update::Updates;
 use crate::util::{self, err, io, quote, Result};
 use crate::pty::Terminals;
-use crate::{analyze, linux, ota, project, sizes};
+use crate::{analyze, examples, guide, linux, ota, project, sizes};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -198,6 +198,9 @@ impl App {
             "/api/production/csv" => json!({"text": self.batch.csv_text()}),
             "/api/ota" => ota::info(),
             "/api/update" => self.updates.status(),
+            "/api/doctor" => guide::doctor(),
+            "/api/examples" => examples::list(),
+            "/api/detect-board" => guide::detect_board(),
             _ => return None,
         }))
     }
@@ -205,6 +208,9 @@ impl App {
     pub fn post(&self, path: &str, body: &Value) -> Option<Result<Value>> {
         let handler: fn(&App, &Value) -> Result<Value> = match path {
             "/api/serial/open" => App::serial_open,
+            "/api/examples/create" => |_, b| examples::create(required(b, "id")?, required(b, "chip")?, required(b, "dir")?, text(b, "name")),
+            "/api/explain" => |_, b| Ok(guide::explain(text(b, "text"), text(b, "chip"))),
+            "/api/chip-guide" => |_, b| guide::chip_guide(required(b, "chip")?),
             "/api/serial/close" => |a, b| {
                 a.ports.close(text(b, "port"));
                 Ok(json!({}))

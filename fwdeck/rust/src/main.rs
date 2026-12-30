@@ -11,6 +11,8 @@ mod api;
 mod autoreply;
 mod chips;
 mod events;
+mod examples;
+mod guide;
 mod jobs;
 mod linux;
 mod ota;
