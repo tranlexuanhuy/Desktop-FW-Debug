@@ -4,6 +4,10 @@ A desktop tool for firmware engineers. It brings a multi-pane serial monitor, fl
 
 Everything runs on your computer. The app's own server listens on `127.0.0.1` only. The only network traffic is what you start yourself (SSH to a board, a Git download, OTA) plus the check for a new version.
 
+![FW Deck power chart: current and voltage over one minute, with boot, WiFi, MQTT, sleep and error markers above the serial log](docs/screenshots/1-power-chart.jpg)
+
+*Terminal tab with the power chart, shown with simulated data. For real values, the board has to print them in its log, for example `V=5.02 I=38.5mA`, from a sensor such as an INA219 or INA226.*
+
 ## Features
 
 | Tab | What it does |
