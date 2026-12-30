@@ -64,10 +64,12 @@ function updateSourceUi(dir, info) {
   badges.replaceChildren();
   if (hasDir && info) {
     for (const k of info.kinds || []) badges.append(el("span", { className: "lx-badge accent", textContent: k.label, title: "Hệ thống build tự nhận diện" }));
-    for (const s of info.services || []) badges.append(el("span", { className: "lx-badge accent", textContent: s, title: "Dịch vụ trên board" }));
     if (info.git?.branch) badges.append(el("span", { className: "lx-badge mono", textContent: "⎇ " + info.git.branch, title: "Nhánh Git hiện tại" }));
   }
   badges.hidden = !badges.childElementCount;
+  $("#lx-out-empty span").textContent = hasDir
+    ? "Sẵn sàng. Bấm Build & Deploy & Run."
+    : "Chọn thư mục hoặc dán link Git để bắt đầu";
   updateTargetLabels();
 }
 
@@ -581,7 +583,13 @@ function startLinux() {
   };
   $("#lx-btn-clear").onclick = () => {
     if (lxTab === "ssh") sshScreen.clear();
-    else clearStream(lxTab === "log" ? "board" : "out");
+    else {
+      clearStream(lxTab === "log" ? "board" : "out");
+      if (lxTab === "out") {
+        $("#l-out").hidden = true;
+        $("#lx-out-empty").hidden = false;
+      }
+    }
   };
   $("#lx-btn-max").onclick = function () {
     const on = $("#linux").classList.toggle("lx-max");
