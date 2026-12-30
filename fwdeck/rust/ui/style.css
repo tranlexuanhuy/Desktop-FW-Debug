@@ -309,9 +309,6 @@ aside { width: var(--side, 196px); }
 .term { flex: 1; min-width: 0; min-height: 0; background: #07080d; padding: 4px 6px; overflow: hidden; }
 .term[hidden], .log-dock > .log[hidden] { display: none; }
 .term-box { display: flex; flex-direction: column; height: 340px; resize: vertical; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; }
-#linux .stack.grow > .card.fill { flex: none; }
-#linux .card .log { height: 220px; resize: vertical; }
-#l-files { width: 100%; font-family: var(--mono); resize: vertical; }
 #ask-text { white-space: pre-wrap; word-break: break-word; max-height: 50vh; overflow: auto; }
 
 /* ================= flat look: no boxes inside boxes, every pixel goes to content ================= */
@@ -365,11 +362,6 @@ aside h4 { margin:8px 10px 2px; font-size:10px; }
 .counters div { padding:4px; }
 .toast { padding:5px 10px; } dialog, #palette .box { padding:10px; }
 #j-sizes td, #m-rows td { padding-top:1px; padding-bottom:1px; }
-/* linux: terminal and logs fill the height */
-#linux .stack.grow { overflow:hidden; }
-#linux .stack.grow > .card.fill { display:flex; flex-direction:column; flex:1 1 0; min-height:60px; }
-#linux .stack.grow > .card.fill:first-child { flex-grow:2; }
-#linux .card .log, #linux .term-box { flex:1; height:auto; min-height:0; resize:none; }
 
 /* ---------- resizable boxes, folding columns ---------- */
 .rz { flex: none; z-index: 4; background: var(--line); touch-action: none; }
@@ -427,3 +419,210 @@ aside h4 { margin:8px 10px 2px; font-size:10px; }
 #update-bar { position: fixed; inset: 0 0 auto 0; z-index: 20; height: 40px; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--panel); border-bottom: 1px solid var(--accent); }
 #update-bar[hidden] { display: none; }
 body.has-update { padding-top: 40px; box-sizing: border-box; }
+
+/* ---------- linux tab v2 (scoped to #linux / .lx-*) ---------- */
+#linux {
+  flex-direction: column;
+  background: var(--panel);
+  position: relative;
+  gap: 0;
+
+  --lx-ok: #34d399;
+  --lx-ok-bg: rgba(52, 211, 153, .12);
+  --lx-warn: #fbbf24;
+  --lx-warn-bg: rgba(251, 191, 36, .12);
+  --lx-err: #fb7185;
+  --lx-err-bg: rgba(251, 113, 133, .13);
+  --lx-cyan: #38bdf8;
+
+  --lx-log-bg: #0b0e14;
+  --lx-log-gutter: #0e121a;
+  --lx-log-line: #181d28;
+  --lx-log-text: #d6dce8;
+  --lx-log-dim: #626c84;
+  --lx-log-num: #454e63;
+  --lx-log-hover: rgba(110, 139, 255, .05);
+  --lx-log-hit: rgba(251, 191, 36, .32);
+  --lx-shadow: 0 12px 32px rgba(0, 0, 0, .48), 0 0 0 1px var(--line);
+}
+:root[data-theme="light"] #linux {
+  --lx-ok: #057a55;
+  --lx-ok-bg: rgba(5, 122, 85, .10);
+  --lx-warn: #b45309;
+  --lx-warn-bg: rgba(180, 83, 9, .10);
+  --lx-err: #be123c;
+  --lx-err-bg: rgba(190, 18, 60, .09);
+  --lx-cyan: #0369a1;
+
+  --lx-log-bg: #fafbfe;
+  --lx-log-gutter: #f2f4f9;
+  --lx-log-line: #e6e9f2;
+  --lx-log-text: #1f2536;
+  --lx-log-dim: #6c758f;
+  --lx-log-num: #98a0b5;
+  --lx-log-hover: rgba(61, 92, 224, .045);
+  --lx-log-hit: rgba(245, 158, 11, .32);
+  --lx-shadow: 0 12px 32px rgba(15, 23, 42, .14), 0 0 0 1px var(--line);
+}
+#linux .lx-ic { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#linux .lx-ic-xs { width: 12px; height: 12px; }
+#linux .lx-sp { flex: 1; min-width: 4px; }
+#linux .lx-vsep { width: 1px; height: 16px; background: var(--line); flex: none; margin: 0 2px; }
+
+#linux .lx-deck { flex: none; display: flex; flex-direction: column; background: var(--panel); border-bottom: 1px solid var(--line); }
+#linux.lx-max .lx-deck { display: none; }
+#linux .lx-bar { display: flex; align-items: center; gap: 6px; padding: 5px 10px; min-height: 36px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+#linux .lx-bar::-webkit-scrollbar { display: none; }
+#linux .lx-bar + .lx-bar { border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+
+#linux .lx-src-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; min-height: 26px; padding: 0 9px; border-radius: 5px; background: var(--raised); color: var(--text); font-weight: 600; font-size: 12px; border: 1px solid var(--line); }
+#linux .lx-src-btn:hover { border-color: var(--accent); background: var(--soft); }
+#linux[data-state="empty"] .lx-src-btn { background: var(--accent); color: #fff; border-color: transparent; }
+#linux[data-state="empty"] .lx-src-btn:hover { filter: brightness(1.08); }
+
+#linux .lx-badges { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+#linux .lx-badge { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 6px; border-radius: 4px; font-size: 10.5px; font-weight: 500; color: var(--dim); background: var(--raised); border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); }
+#linux .lx-badge.accent { background: var(--soft); color: var(--text); border-color: transparent; }
+#linux .lx-badge.mono { font-family: var(--mono); font-size: 10.5px; }
+
+#linux .lx-git { display: inline-flex; align-items: center; height: 26px; border-radius: 5px; background: var(--raised); border: 1px solid var(--line); width: 158px; flex: 0 1 158px; min-width: 112px; transition: width .18s ease, border-color .14s; }
+#linux .lx-git:focus-within { width: 220px; flex-basis: 220px; border-color: var(--accent); }
+#linux .lx-git input { flex: 1; min-width: 0; height: 100%; min-height: 0; background: transparent; border: 0; box-shadow: none; padding: 0 7px; font-size: 11.5px; }
+#linux .lx-git input:focus { outline: none; box-shadow: none; }
+#linux .lx-git button { height: 100%; min-height: 0; padding: 0 7px; border-radius: 0 4px 4px 0; background: transparent; border: 0; border-left: 1px solid var(--line); color: var(--dim); font-size: 11px; font-weight: 600; }
+#linux .lx-git button:hover:not(:disabled) { color: var(--text); background: var(--soft); }
+
+#linux .lx-board { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 4px 0 8px; border-radius: 5px; background: var(--raised); border: 1px solid var(--line); transition: border-color .14s, opacity .15s; }
+#linux .lx-board:focus-within { border-color: var(--accent); }
+#linux .lx-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dim); margin-right: 4px; }
+#linux .lx-dot.ok { background: var(--lx-ok); box-shadow: 0 0 0 2.5px var(--lx-ok-bg); }
+#linux .lx-dot.warn { background: var(--lx-warn); box-shadow: 0 0 0 2.5px var(--lx-warn-bg); }
+#linux .lx-dot.err { background: var(--lx-err); box-shadow: 0 0 0 2.5px var(--lx-err-bg); }
+#linux .lx-board input { background: transparent; border: 0; box-shadow: none; min-height: 0; height: 22px; padding: 0 2px; font: 11.5px var(--mono); color: var(--text); font-variant-numeric: tabular-nums; }
+#linux .lx-board input:focus { outline: none; box-shadow: none; background: var(--soft); border-radius: 3px; }
+#linux .lx-b-user { width: 44px; text-align: right; color: var(--dim); }
+#linux .lx-b-ip { width: 102px; }
+#linux .lx-b-port { width: 28px; color: var(--dim); }
+#linux .lx-b-sep { color: var(--dim); opacity: .55; font: 11px var(--mono); user-select: none; }
+
+#linux .lx-ibtn { display: inline-grid; place-items: center; width: 24px; height: 24px; min-height: 24px; padding: 0; border-radius: 4px; background: transparent; color: var(--dim); }
+#linux .lx-ibtn:hover:not(:disabled) { color: var(--text); background: var(--soft); }
+#linux .lx-ibtn.on { color: var(--accent); background: var(--soft); }
+
+#linux .lx-cmd-btn { display: inline-flex; align-items: center; gap: 5px; height: 26px; min-height: 26px; padding: 0 8px; border-radius: 5px; background: var(--raised); border: 1px solid var(--line); color: var(--dim); font-size: 11.5px; font-weight: 500; }
+#linux .lx-cmd-btn:hover:not(:disabled), #linux .lx-cmd-btn.open { color: var(--text); border-color: var(--accent); background: var(--soft); }
+#linux .lx-mini-tag { font-size: 10px; padding: 0 5px; border-radius: 3px; background: var(--panel); color: var(--dim); }
+
+#linux .lx-run-all { display: inline-flex; align-items: center; gap: 6px; height: 27px; min-height: 27px; padding: 0 11px; border-radius: 5px; font-size: 12px; font-weight: 600; }
+#linux .lx-act-group { display: inline-flex; align-items: center; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 1px; gap: 1px; }
+#linux .lx-act-group button { display: inline-flex; align-items: center; gap: 4px; height: 23px; min-height: 23px; padding: 0 8px; border-radius: 4px; background: transparent; color: var(--text); font-size: 11.5px; font-weight: 500; }
+#linux .lx-act-group button .lx-ic { color: var(--dim); width: 13px; height: 13px; }
+#linux .lx-act-group button:hover:not(:disabled) { background: var(--soft); }
+#linux .lx-act-group button:hover:not(:disabled) .lx-ic { color: var(--accent); }
+
+#linux .lx-sec-btn { display: inline-flex; align-items: center; gap: 4px; height: 26px; min-height: 26px; padding: 0 8px; border-radius: 5px; background: transparent; border: 1px solid var(--line); color: var(--dim); font-size: 11.5px; font-weight: 500; }
+#linux .lx-sec-btn:hover:not(:disabled) { color: var(--text); background: var(--raised); }
+#linux .lx-sec-btn.stop:hover:not(:disabled) { color: var(--lx-err); border-color: color-mix(in srgb, var(--lx-err) 45%, transparent); background: var(--lx-err-bg); }
+#linux .lx-sec-btn.on { color: var(--lx-ok); border-color: color-mix(in srgb, var(--lx-ok) 45%, transparent); background: var(--lx-ok-bg); }
+
+#linux .lx-pipe { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+#linux .lx-step { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px 0 5px; border-radius: 99px; background: var(--raised); color: var(--dim); font-size: 11px; font-weight: 600; border: 1px solid var(--line); transition: background .15s, color .15s, border-color .15s; }
+#linux .lx-step-i { width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; font: 700 9.5px var(--mono); background: var(--panel); color: var(--dim); }
+#linux .lx-step.ok { color: var(--lx-ok); background: var(--lx-ok-bg); border-color: color-mix(in srgb, var(--lx-ok) 35%, transparent); }
+#linux .lx-step.ok .lx-step-i { background: var(--lx-ok); color: #fff; }
+#linux .lx-step.run { color: var(--accent); background: var(--soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+#linux .lx-step.run .lx-step-i { background: var(--accent); color: #fff; animation: lx-pulse 1s ease-in-out infinite; }
+#linux .lx-step.err { color: var(--lx-err); background: var(--lx-err-bg); border-color: color-mix(in srgb, var(--lx-err) 40%, transparent); }
+#linux .lx-step.err .lx-step-i { background: var(--lx-err); color: #fff; }
+#linux .lx-chev { color: var(--dim); opacity: .45; font-size: 12px; user-select: none; }
+@keyframes lx-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+
+#linux[data-state="empty"] .lx-needsrc { opacity: .42; }
+
+#linux .lx-banner { flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 12px; font-size: 12px; border-bottom: 1px solid var(--line); }
+#linux .lx-banner.warn { background: var(--lx-warn-bg); border-bottom-color: color-mix(in srgb, var(--lx-warn) 35%, transparent); }
+#linux .lx-banner.warn .lx-ic { color: var(--lx-warn); }
+#linux .lx-banner.err { background: var(--lx-err-bg); border-bottom-color: color-mix(in srgb, var(--lx-err) 35%, transparent); }
+#linux .lx-banner.err .lx-ic { color: var(--lx-err); }
+#linux .lx-banner b { font-weight: 600; color: var(--text); }
+#linux .lx-b-sub { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+#linux .lx-banner button { height: 23px; min-height: 23px; padding: 0 9px; font-size: 11.5px; border-radius: 4px; }
+#linux .lx-banner .lx-ghost { background: transparent; border: 1px solid var(--line); color: var(--dim); }
+#linux .lx-banner .lx-ghost:hover { color: var(--text); background: var(--panel); }
+
+#linux .lx-pop { position: absolute; top: 40px; right: 10px; z-index: 30; width: min(400px, calc(100% - 20px)); background: var(--panel); border-radius: 8px; box-shadow: var(--lx-shadow); padding: 10px 12px 12px; }
+#linux .lx-pop-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+#linux .lx-pop-head b { font-size: 12px; font-weight: 600; }
+#linux .lx-pop-actions { display: inline-flex; align-items: center; gap: 4px; }
+#linux .lx-cmd-list { display: flex; flex-direction: column; gap: 6px; }
+#linux .lx-cmd-row { display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: center; gap: 8px; }
+#linux .lx-cmd-row label { font-size: 11px; color: var(--dim); font-weight: 500; }
+#linux .lx-cmd-row input, #linux .lx-cmd-row textarea { width: 100%; min-width: 0; font: 11.5px var(--mono); padding: 3px 8px; border-radius: 4px; background: var(--raised); border: 1px solid var(--line); box-shadow: none; margin: 0; }
+#linux .lx-cmd-row input { height: 26px; min-height: 26px; }
+#linux .lx-cmd-row input:focus, #linux .lx-cmd-row textarea:focus { border-color: var(--accent); box-shadow: none; outline: none; }
+#linux .lx-seg { display: inline-flex; background: var(--raised); padding: 2px; border-radius: 5px; border: 1px solid var(--line); }
+#linux .lx-seg button { flex: 1; height: 22px; min-height: 22px; padding: 0 10px; font-size: 11px; background: transparent; color: var(--dim); border-radius: 3px; }
+#linux .lx-seg button.on { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+
+#linux .lx-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--lx-log-bg); position: relative; }
+#linux .lx-stage.over { outline: 2px dashed var(--accent); outline-offset: -4px; }
+#linux .lx-vhead { flex: none; display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+#linux .lx-tabs { display: inline-flex; align-items: center; gap: 2px; }
+#linux .lx-tabbtn { display: inline-flex; align-items: center; gap: 5px; height: 34px; min-height: 34px; padding: 0 10px; background: transparent; color: var(--dim); border: 0; border-radius: 0; font-size: 12px; font-weight: 500; }
+#linux .lx-tabbtn:hover { color: var(--text); background: transparent; }
+#linux .lx-tabbtn.on { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+#linux .lx-live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--lx-ok); box-shadow: 0 0 6px var(--lx-ok); }
+
+#linux .lx-tools { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+#linux .lx-search { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; border-radius: 4px; background: var(--raised); border: 1px solid var(--line); width: 146px; transition: border-color .14s, width .16s; }
+#linux .lx-search:focus-within { border-color: var(--accent); width: 186px; }
+#linux .lx-search .lx-ic { color: var(--dim); width: 12px; height: 12px; }
+#linux .lx-search input { flex: 1; min-width: 0; height: 100%; min-height: 0; padding: 0; background: transparent; border: 0; box-shadow: none; font-size: 11.5px; }
+#linux .lx-search input:focus { outline: none; box-shadow: none; }
+#linux .lx-hits { font: 10px var(--mono); color: var(--dim); font-variant-numeric: tabular-nums; }
+
+#linux .lx-flt { display: inline-flex; align-items: center; gap: 4px; height: 24px; min-height: 24px; padding: 0 7px; border-radius: 4px; background: transparent; border: 1px solid var(--line); color: var(--dim); font: 600 11px var(--mono); font-variant-numeric: tabular-nums; }
+#linux .lx-flt.err:hover, #linux .lx-flt.err.on { color: var(--lx-err); background: var(--lx-err-bg); border-color: color-mix(in srgb, var(--lx-err) 45%, transparent); }
+#linux .lx-flt.warn:hover, #linux .lx-flt.warn.on { color: var(--lx-warn); background: var(--lx-warn-bg); border-color: color-mix(in srgb, var(--lx-warn) 45%, transparent); }
+
+#linux .lx-panes { flex: 1; min-height: 0; display: flex; gap: 1px; background: var(--line); }
+#linux .lx-panes.split-v { flex-direction: column; }
+#linux .lx-pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--lx-log-bg); }
+#linux .lx-pane-cap { display: none; flex: none; align-items: center; gap: 6px; height: 24px; padding: 0 10px; background: var(--lx-log-gutter); border-bottom: 1px solid var(--lx-log-line); font-size: 10.5px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+#linux .lx-panes.is-split .lx-pane-cap, #linux #lx-pane-log .lx-pane-cap { display: flex; }
+#linux .lx-cap-btn { height: 19px; min-height: 19px; padding: 0 6px; font-size: 10.5px; border-radius: 3px; background: transparent; color: var(--dim); border: 1px solid var(--lx-log-line); text-transform: none; letter-spacing: 0; }
+#linux .lx-cap-btn:hover { color: var(--text); border-color: var(--accent); background: var(--soft); }
+
+#linux .lx-stream { flex: 1; min-height: 0; overflow: auto; padding: 6px 0; font: 12px/1.6 var(--mono); font-variant-numeric: tabular-nums; color: var(--lx-log-text); user-select: text; }
+#linux .lx-stream:empty::before { content: attr(data-empty); display: block; padding: 14px 16px; color: var(--lx-log-dim); font-family: -apple-system, system-ui, sans-serif; }
+#linux .lx-row { display: flex; align-items: baseline; padding: 0 12px 0 0; border-left: 2px solid transparent; }
+#linux .lx-row:hover { background: var(--lx-log-hover); }
+#linux .lx-row.lv-error, #linux .lx-row.lv-fail, #linux .lx-row.lv-crash { background: var(--lx-err-bg); border-left-color: var(--lx-err); }
+#linux .lx-row.lv-warn { background: var(--lx-warn-bg); border-left-color: var(--lx-warn); }
+#linux .lx-ln { flex: none; width: 40px; padding-right: 10px; text-align: right; color: var(--lx-log-num); font-size: 11px; user-select: none; }
+#linux .lx-ts { flex: none; width: 84px; padding-right: 10px; color: var(--lx-log-dim); font-size: 11px; user-select: none; }
+#linux.hide-ts .lx-ts { display: none; }
+#linux .lx-msg { flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; }
+#linux .lx-msg mark { background: var(--lx-log-hit); color: inherit; border-radius: 2px; padding: 0 1px; }
+#linux .lx-row.lv-cmd .lx-msg { color: var(--lx-cyan); font-weight: 600; }
+#linux .lx-row.lv-ok .lx-msg, #linux .lx-row.lv-info .lx-msg { color: var(--lx-ok); }
+#linux .lx-row.lv-error .lx-msg, #linux .lx-row.lv-fail .lx-msg { color: var(--lx-err); }
+#linux .lx-row.lv-warn .lx-msg { color: var(--lx-warn); }
+#linux .lx-row.lv-status .lx-msg { color: var(--lx-log-dim); font-style: italic; }
+
+#linux .lx-empty { margin: auto; text-align: center; color: var(--lx-log-dim); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px; }
+#linux .lx-empty svg { width: 28px; height: 28px; opacity: .45; stroke: currentColor; fill: none; stroke-width: 1.5; }
+#linux .lx-empty span { font: 12.5px -apple-system, system-ui, sans-serif; }
+
+#linux #lx-pane-ssh { background: #07080d; }
+#linux .lx-ssh-bar { flex: none; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+#linux .lx-ssh-title { font: 11.5px var(--mono); color: var(--dim); }
+#linux .lx-term-host { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+#linux .lx-term-host > .term { flex: 1; min-height: 0; }
+
+#linux .lx-status { flex: none; display: flex; align-items: center; gap: 12px; height: 24px; padding: 0 10px; background: var(--panel); border-top: 1px solid var(--line); font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+#linux .lx-st-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+#linux .lx-st-item.mono, #linux .lx-status .mono { font-family: var(--mono); font-size: 10.5px; }
+#linux .lx-st-item.ok { color: var(--lx-ok); font-weight: 600; }
+#linux .lx-st-item.err { color: var(--lx-err); font-weight: 600; }
+#linux .lx-st-item.warn { color: var(--lx-warn); font-weight: 600; }

@@ -101,69 +101,230 @@
   </div>
 </section>
 
-<section id="linux" class="tab">
-  <div class="stack side-wide">
-    <div class="card">
-      <h3>Dự án</h3>
-      <div class="row">
-        <button id="l-pick" class="primary">Chọn thư mục…</button>
-        <input id="l-dir" class="wide" placeholder="hoặc dán đường dẫn rồi Enter" list="l-recent">
-        <datalist id="l-recent"></datalist>
+<section id="linux" class="tab" aria-label="Linux" data-state="empty">
+  <input id="l-dir" type="hidden">
+  <input id="l-file" type="file" multiple hidden>
+
+  <header class="lx-deck">
+    <div class="lx-bar">
+      <button class="lx-src-btn" id="l-pick" title="Chọn thư mục dự án trên máy">
+        <svg class="lx-ic" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <span id="lx-proj-label">Chọn thư mục</span>
+      </button>
+
+      <div class="lx-badges" id="lx-badges" hidden></div>
+
+      <div class="lx-git">
+        <input id="lx-git-url" type="url" placeholder="Dán link Git…" aria-label="Link Git" title="Dán URL kho Git để tải về" spellcheck="false">
+        <button id="lx-git-go" type="button" title="Tải dự án từ Git">Tải</button>
       </div>
-      <p id="l-note" class="hint">Không có thư mục vẫn dùng được SSH, log và chép file.</p>
+
+      <span class="lx-vsep"></span>
+
+      <div class="lx-board lx-needsrc" title="Thông tin kết nối SSH tới board">
+        <span class="lx-dot" id="lx-board-dot"></span>
+        <input id="l-user" class="lx-b-user" placeholder="root" aria-label="User SSH" title="Tên đăng nhập SSH" spellcheck="false">
+        <span class="lx-b-sep">@</span>
+        <input id="l-host" class="lx-b-ip" placeholder="192.168.1.50" aria-label="Địa chỉ IP board" title="Địa chỉ IP hoặc tên máy" spellcheck="false">
+        <span class="lx-b-sep">:</span>
+        <input id="l-port" class="lx-b-port" placeholder="22" inputmode="numeric" aria-label="Cổng SSH" title="Cổng SSH">
+        <button class="lx-ibtn" id="lx-retry" type="button" title="Kiểm tra lại kết nối SSH" aria-label="Kiểm tra lại kết nối SSH">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        </button>
+      </div>
+
+      <span class="lx-sp"></span>
+
+      <button class="lx-cmd-btn lx-needsrc" id="lx-cmd-toggle" type="button" aria-expanded="false" aria-controls="lx-pop" title="Xem / sửa lệnh đã nhận diện">
+        <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Lệnh
+        <span class="lx-mini-tag" id="lx-where-tag">Board</span>
+      </button>
     </div>
-    <div class="card">
-      <h3>Board</h3>
-      <label>IP / tên <input id="l-host" placeholder="192.168.1.50" spellcheck="false"></label>
-      <label>User <input id="l-user" placeholder="root" spellcheck="false"></label>
-      <label>Cổng SSH <input id="l-port" placeholder="22" inputmode="numeric"></label>
-      <label>File khoá <input id="l-key" placeholder="để trống: khoá mặc định" spellcheck="false"></label>
-    </div>
-    <div class="card">
-      <h3>Deploy</h3>
-      <label>Build <input id="l-build" placeholder="make" spellcheck="false"></label>
-      <label>File chép <textarea id="l-files" rows="2" placeholder="mỗi dòng một file, vd build/myapp" spellcheck="false"></textarea></label>
-      <label>Thư mục đích <input id="l-dest" placeholder="/usr/local/bin" spellcheck="false"></label>
-      <label>Restart <input id="l-restart" placeholder="systemctl restart myapp" spellcheck="false"></label>
-      <label>Xem log <input id="l-log-cmd" placeholder="journalctl -u myapp -f" spellcheck="false"></label>
-      <div class="actions">
-        <button data-linux="deploy" class="primary span2">Deploy &amp; Run</button>
-        <button data-linux="restart">Restart</button>
-        <button data-linux="log">Xem log app</button>
-        <button data-linux="journal">journalctl</button>
-        <button data-linux="dmesg">dmesg</button>
-        <button id="l-save">Lưu vào dự án</button>
-        <button id="l-stop">Dừng</button>
+
+    <div class="lx-bar lx-needsrc">
+      <button class="primary lx-run-all" id="lx-all" data-linux="all" type="button" title="Chạy tuần tự: Build → Deploy → Run">
+        <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M6 4l13 8-13 8z" fill="currentColor" stroke="none"/></svg>
+        Build &amp; Deploy &amp; Run
+      </button>
+
+      <div class="lx-act-group" role="group" aria-label="Hành động lẻ">
+        <button type="button" data-linux="build" title="Biên dịch dự án">
+          <svg class="lx-ic" viewBox="0 0 24 24"><path d="m14 7 3-3 3 3-3 3M17 10 8 19l-3 1 1-3 9-9"/></svg>Build
+        </button>
+        <button type="button" data-linux="deploy" title="Chép file lên board">
+          <svg class="lx-ic" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Deploy
+        </button>
+        <button type="button" data-linux="run" title="Khởi chạy trên board">
+          <svg class="lx-ic" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>Run
+        </button>
+        <button type="button" data-linux="log" title="Xem log trực tiếp từ board">
+          <svg class="lx-ic" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>Log
+        </button>
+      </div>
+
+      <button class="lx-sec-btn stop" id="l-stop" type="button" title="Dừng dịch vụ hoặc tác vụ đang chạy">
+        <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/></svg>
+        Dừng
+      </button>
+      <button class="lx-sec-btn" id="lx-send" type="button" title="Chọn hoặc kéo thả file để gửi lên board qua SCP">
+        <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+        Gửi file
+      </button>
+
+      <span class="lx-sp"></span>
+
+      <div class="lx-pipe" role="list" aria-label="Tiến trình 3 bước">
+        <span class="lx-step" id="lx-st-build" role="listitem"><span class="lx-step-i">1</span>Build</span>
+        <span class="lx-chev" aria-hidden="true">›</span>
+        <span class="lx-step" id="lx-st-copy" role="listitem"><span class="lx-step-i">2</span>Chép</span>
+        <span class="lx-chev" aria-hidden="true">›</span>
+        <span class="lx-step" id="lx-st-run" role="listitem"><span class="lx-step-i">3</span>Chạy</span>
       </div>
     </div>
-    <div class="card fill">
-      <h3>Chép file</h3>
-      <div id="l-drop" class="drop">Kéo thả file vào đây để gửi lên board
-        <input type="file" id="l-file" multiple hidden></div>
-      <label>Gửi vào <input id="l-push-dest" value="/tmp" spellcheck="false"></label>
-      <div class="row">
-        <input id="l-pull-path" class="wide" placeholder="/var/log/messages" spellcheck="false">
-        <button id="l-pull">Tải về</button>
+  </header>
+
+  <div class="lx-pop" id="lx-pop" role="dialog" aria-label="Lệnh đã nhận diện" hidden>
+    <div class="lx-pop-head">
+      <b>Lệnh đã nhận diện</b>
+      <div class="lx-pop-actions">
+        <button class="lx-sec-btn" id="l-save" type="button" title="Lưu cấu hình vào fwdeck.toml của dự án">Lưu</button>
+        <button class="lx-ibtn" id="lx-pop-close" type="button" title="Đóng (Esc)" aria-label="Đóng">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="lx-cmd-list">
+      <div class="lx-cmd-row"><label for="l-build">Build</label><input id="l-build" placeholder="make" spellcheck="false"></div>
+      <div class="lx-cmd-row"><label for="l-files">File</label><textarea id="l-files" rows="2" placeholder="mỗi dòng một file, vd build/myapp" spellcheck="false"></textarea></div>
+      <div class="lx-cmd-row"><label for="l-dest">Đích</label><input id="l-dest" placeholder="/usr/local/bin" spellcheck="false"></div>
+      <div class="lx-cmd-row"><label for="l-restart">Chạy</label><input id="l-restart" placeholder="systemctl restart myapp" spellcheck="false"></div>
+      <div class="lx-cmd-row"><label for="l-log-cmd">Log</label><input id="l-log-cmd" placeholder="journalctl -u myapp -f" spellcheck="false"></div>
+      <div class="lx-cmd-row">
+        <label>Build ở</label>
+        <div class="lx-seg" role="group" aria-label="Nơi build">
+          <button type="button" class="on" data-build-on="board">Trên board</button>
+          <button type="button" data-build-on="local">Trên máy</button>
+        </div>
+      </div>
+      <div class="lx-cmd-row"><label for="l-key">Khoá</label><input id="l-key" placeholder="mặc định (~/.ssh)" spellcheck="false"></div>
+      <div class="lx-cmd-row"><label for="l-push-dest">Gửi vào</label><input id="l-push-dest" value="/tmp" spellcheck="false"></div>
+    </div>
+  </div>
+
+  <div class="lx-banner warn" id="lx-key-banner" role="alert" hidden>
+    <svg class="lx-ic" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 3 2 2m-4-1 2 2"/></svg>
+    <b>Cần khoá SSH</b>
+    <span class="lx-b-sub" id="lx-key-target"></span>
+    <span class="lx-sp"></span>
+    <button class="primary" id="lx-install-key" type="button" title="Nhập mật khẩu 1 lần để tự cài khoá SSH lên board">Cài khoá</button>
+  </div>
+
+  <div class="lx-banner err" id="lx-err-banner" role="alert" hidden>
+    <svg class="lx-ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg>
+    <b id="lx-err-title">Thiếu công cụ</b>
+    <span class="lx-b-sub" id="lx-err-sub"></span>
+    <span class="lx-sp"></span>
+    <button class="primary" id="lx-apt" type="button" title="Cài gói còn thiếu bằng apt trên board">Cài bằng apt</button>
+    <button class="lx-ghost" id="lx-err-detail" type="button" title="Xem chi tiết">Chi tiết</button>
+  </div>
+
+  <div class="lx-stage" id="l-drop">
+    <div class="lx-vhead">
+      <div class="lx-tabs" role="tablist" aria-label="Vùng dữ liệu">
+        <button class="lx-tabbtn on" type="button" role="tab" aria-selected="true" data-rtab="out">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="m6 9 4 3-4 3M12 15h6"/></svg>
+          Output
+        </button>
+        <button class="lx-tabbtn" type="button" role="tab" aria-selected="false" data-rtab="log">
+          <span class="lx-live-dot" id="lx-log-dot" hidden></span>
+          Log board
+        </button>
+        <button class="lx-tabbtn" type="button" role="tab" aria-selected="false" data-rtab="ssh">
+          Terminal SSH
+        </button>
+      </div>
+
+      <div class="lx-tools">
+        <div class="lx-search" title="Tìm kiếm trong log">
+          <svg class="lx-ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="lx-q" placeholder="Tìm…" aria-label="Tìm kiếm log" spellcheck="false">
+          <span class="lx-hits" id="lx-hits"></span>
+        </div>
+
+        <button class="lx-flt err" id="lx-flt-err" type="button" title="Lọc dòng lỗi" aria-pressed="false">E <span id="lx-cnt-err">0</span></button>
+        <button class="lx-flt warn" id="lx-flt-warn" type="button" title="Lọc cảnh báo" aria-pressed="false">W <span id="lx-cnt-warn">0</span></button>
+
+        <span class="lx-vsep"></span>
+
+        <button class="lx-ibtn on" type="button" data-layout="single" title="Xem 1 khung" aria-label="Xem 1 khung">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
+        </button>
+        <button class="lx-ibtn" type="button" data-layout="split-h" title="Chia đôi trái / phải (Output + Log)" aria-label="Chia đôi ngang">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
+        </button>
+        <button class="lx-ibtn" type="button" data-layout="split-v" title="Chia đôi trên / dưới (Output + Log)" aria-label="Chia đôi dọc">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/></svg>
+        </button>
+
+        <span class="lx-vsep"></span>
+
+        <button class="lx-ibtn on" id="lx-btn-ts" type="button" title="Bật / tắt cột thời gian" aria-pressed="true" aria-label="Thời gian">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        </button>
+        <button class="lx-ibtn on" id="lx-btn-scroll" type="button" title="Tự cuộn xuống cuối" aria-pressed="true" aria-label="Tự cuộn">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+        </button>
+        <button class="lx-ibtn" id="lx-btn-copy" type="button" title="Chép nội dung log" aria-label="Chép">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button class="lx-ibtn" id="lx-btn-clear" type="button" title="Xoá nội dung đang xem" aria-label="Xoá">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+        </button>
+        <button class="lx-ibtn" id="lx-btn-max" type="button" title="Phóng to toàn vùng dữ liệu (Esc để thoát)" aria-pressed="false" aria-label="Phóng to">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="lx-panes" id="lx-panes">
+      <div class="lx-pane" id="lx-pane-out" role="tabpanel">
+        <div class="lx-pane-cap">Output</div>
+        <div class="lx-stream" id="l-out" hidden></div>
+        <div class="lx-empty" id="lx-out-empty">
+          <svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <span>Chọn thư mục hoặc dán link Git để bắt đầu</span>
+        </div>
+      </div>
+
+      <div class="lx-pane" id="lx-pane-log" role="tabpanel" hidden>
+        <div class="lx-pane-cap">
+          <span>Log board</span>
+          <span class="lx-sp"></span>
+          <button class="lx-cap-btn" type="button" data-linux="journal" title="Xem journalctl trên board">journalctl</button>
+          <button class="lx-cap-btn" type="button" data-linux="dmesg" title="Xem dmesg trên board">dmesg</button>
+        </div>
+        <div class="lx-stream" id="l-board" data-empty="Bấm Log, journalctl hoặc dmesg."></div>
+      </div>
+
+      <div class="lx-pane" id="lx-pane-ssh" role="tabpanel" hidden>
+        <div class="lx-ssh-bar">
+          <span class="lx-ssh-title" id="lx-ssh-title">Terminal SSH</span>
+          <span class="lx-sp"></span>
+          <button id="l-connect" class="lx-sec-btn" type="button">Kết nối</button>
+        </div>
+        <div id="l-term" class="lx-term-host"></div>
       </div>
     </div>
   </div>
-  <div class="stack grow">
-    <div class="card fill">
-      <div class="row between">
-        <h3>Terminal SSH</h3>
-        <div class="row"><button id="l-connect">Kết nối</button></div>
-      </div>
-      <div id="l-term" class="term-box"></div>
-    </div>
-    <div class="card fill">
-      <h3>Deploy</h3>
-      <div id="l-out" class="log" data-empty="Output của Deploy &amp; Run hiện ở đây."></div>
-    </div>
-    <div class="card fill">
-      <h3>Log trên board</h3>
-      <div id="l-board" class="log" data-empty="Bấm Xem log app, journalctl hoặc dmesg."></div>
-    </div>
-  </div>
+
+  <footer class="lx-status" aria-label="Trạng thái">
+    <span class="lx-st-item" id="lx-st-conn"><span class="lx-dot"></span><span class="mono">Chưa kết nối</span></span>
+    <span class="lx-st-item mono" id="lx-st-arch">—</span>
+    <span class="lx-sp"></span>
+    <span class="lx-st-item mono" id="lx-st-lines">0 dòng</span>
+    <span class="lx-st-item mono" id="lx-st-run"></span>
+  </footer>
 </section>
 
 <section id="flash" class="tab">
