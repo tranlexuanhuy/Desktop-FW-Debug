@@ -1,29 +1,65 @@
 "use strict";
 
-// Banner offering a newer version. "Để sau" hides it until the next launch.
+// Update window: shows a newer version, its download and the restart step.
+// "Để sau" hides it until the next launch.
 (() => {
-  const bar = $("#update-bar");
-  const text = $("#update-text");
+  const root = $("#update-bar");
+  const card = $(".up-card", root);
   const go = $("#update-go");
   const later = $("#update-later");
+  const badge = $(".up-badge", root);
+  const spinner = $(".up-spin", root);
+  const icon = $(".up-icon", root);
+  const bar = $(".up-bar", root);
+  const percent = $(".up-pct", root);
+  const note = $(".up-note", root);
+  const failure = $(".up-err", root);
   let state = "none";
+  let shown = "";
+  let dismissed = false;
+
+  const TITLES = {
+    available: "Có bản mới của FW Deck",
+    downloading: "Đang tải bản ",
+    ready: "Đã tải xong",
+    installing: "Đang cài bản ",
+  };
 
   function show(update) {
     state = update.state;
-    const visible = ["available", "downloading", "ready", "installing"].includes(state);
-    bar.hidden = !visible;
-    document.body.classList.toggle("has-update", visible);
+    const visible = !dismissed && ["available", "downloading", "ready", "installing"].includes(state);
+    root.hidden = !visible;
     if (!visible) return;
-    const messages = {
-      available: `⬆ Có bản mới ${update.version} (bạn đang dùng ${update.current})`,
-      downloading: `Đang tải bản ${update.version} ... ${update.percent}%`,
-      ready: `Đã tải xong bản ${update.version}. Khởi động lại để dùng.`,
-      installing: `Đang cài bản ${update.version} ...`,
-    };
-    text.textContent = update.error ? `⚠ ${update.error}` : messages[state];
-    go.hidden = state === "downloading" || state === "installing";
-    go.textContent = state === "ready" ? "Khởi động lại" : "Cập nhật";
-    later.hidden = state !== "available";
+    const busy = state === "downloading" || state === "installing";
+    const failed = Boolean(update.error);
+
+    card.classList.toggle("is-error", failed);
+    $("#up-title").textContent = failed ? "Không cập nhật được" : TITLES[state] + (busy ? update.version : "");
+    $("#up-cur").textContent = update.current;
+    $("#up-new").textContent = update.version;
+    $(".up-ver", root).hidden = failed || state === "installing";
+    spinner.hidden = state !== "installing" || failed;
+    icon.hidden = !spinner.hidden;
+    badge.hidden = !(failed || state === "available" || state === "ready");
+    badge.textContent = failed ? "!" : state === "ready" ? "✓" : "↑";
+    bar.hidden = percent.hidden = state !== "downloading" || failed;
+    $("b", bar).style.width = `${update.percent || 0}%`;
+    percent.textContent = `${update.percent || 0}%`;
+    note.hidden = state !== "installing" || failed;
+    note.textContent = "Đừng tắt ứng dụng.";
+    failure.hidden = !failed;
+    failure.textContent = update.error || "";
+
+    go.hidden = busy && !failed;
+    go.textContent = failed ? "Thử lại" : state === "ready" ? "Khởi động lại để dùng" : "Cập nhật ngay";
+    later.hidden = busy && !failed;
+    later.textContent = failed ? "Đóng" : "Để sau";
+    // Move the keyboard to the main button once per screen, not on every poll.
+    const key = `${state}|${failed}`;
+    if (key !== shown) {
+      shown = key;
+      if (!go.hidden) go.focus();
+    }
   }
 
   async function poll() {
@@ -38,9 +74,12 @@
     poll();
   };
   later.onclick = () => {
-    bar.hidden = true;
-    document.body.classList.remove("has-update");
+    dismissed = true;
+    root.hidden = true;
   };
+  root.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !later.hidden) later.click();
+  });
   state = "checking";
   poll();
 })();
