@@ -311,7 +311,7 @@ function filterRow(row) {
 
 function updateLogStats() {
   const stream = activeStreamEl();
-  const rows = [...stream.children];
+  const rows = stream.children;
   let errCount = 0, warnCount = 0, visible = 0;
   for (const r of rows) {
     if (isErrLevel(r.dataset.level)) errCount++;
@@ -350,17 +350,54 @@ function makeLxRow(event, seq) {
   return row;
 }
 
+// Lines are queued and added once per frame within a time budget, so a burst
+// costs a few layouts and never freezes the page.
+const lxQueue = { out: [], board: [] };
+let lxFlushing = false;
+const LX_FRAME_BUDGET_MS = 8;
+
 function appendLxLog(stream, key, event) {
   lxLineSeq[key] += 1;
-  const row = makeLxRow(event, lxLineSeq[key]);
-  stream.append(row);
-  while (stream.childElementCount > MAX_LINES) stream.firstChild.remove();
-  if (lxAutoScroll) stream.scrollTop = stream.scrollHeight;
+  const queue = lxQueue[key];
+  queue.push({ stream, event, seq: lxLineSeq[key] });
+  // Rows past the cap would be trimmed at once, so do not build them.
+  if (queue.length > MAX_LINES) queue.splice(0, queue.length - MAX_LINES);
+  if (!lxFlushing) {
+    lxFlushing = true;
+    requestAnimationFrame(flushLxLogs);
+  }
+}
+
+function flushLxLogs() {
+  lxFlushing = false;
+  const start = performance.now();
+  let more = false;
+  for (const key of ["out", "board"]) {
+    const queue = lxQueue[key];
+    if (!queue.length) continue;
+    const { stream } = queue[0];
+    const batch = new DocumentFragment();
+    let used = 0;
+    while (used < queue.length && performance.now() - start < LX_FRAME_BUDGET_MS) {
+      const item = queue[used++];
+      batch.append(makeLxRow(item.event, item.seq));
+    }
+    queue.splice(0, used);
+    stream.append(batch);
+    while (stream.childElementCount > MAX_LINES) stream.firstChild.remove();
+    if (lxAutoScroll) stream.scrollTop = stream.scrollHeight;
+    if (queue.length) more = true;
+  }
   updateLogStats();
+  if (more) {
+    lxFlushing = true;
+    requestAnimationFrame(flushLxLogs);
+  }
 }
 
 function clearStream(key) {
   lxLineSeq[key] = 0;
+  lxQueue[key].length = 0;
   const stream = key === "out" ? $("#l-out") : $("#l-board");
   stream.replaceChildren();
   updateLogStats();

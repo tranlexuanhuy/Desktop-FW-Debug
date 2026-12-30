@@ -121,11 +121,32 @@ function logLine(event) {
   return row;
 }
 
-function append(log, row) {
-  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-  log.append(row);
+// Rows are queued and added once per frame, so a burst of lines costs one
+// layout instead of one per line. `follow` keeps the view at the bottom.
+const ROWS_PER_FRAME = 600;
+const queuedRows = new WeakMap();
+
+function flushRows(log) {
+  const queue = queuedRows.get(log);
+  if (!queue.length) return;
+  const atBottom = queue.follow && log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  const batch = new DocumentFragment();
+  // A slow machine gets a slice per frame, so the page stays responsive.
+  batch.append(...queue.splice(0, ROWS_PER_FRAME));
+  log.append(batch);
   while (log.childElementCount > MAX_LINES) log.firstChild.remove();
   if (atBottom) log.scrollTop = log.scrollHeight;
+  if (queue.length) requestAnimationFrame(() => flushRows(log));
+}
+
+function append(log, row, follow = true) {
+  let queue = queuedRows.get(log);
+  if (!queue) queuedRows.set(log, (queue = []));
+  queue.follow = follow;
+  queue.push(row);
+  // Rows past the cap would be trimmed at once, so keep only what can show.
+  if (queue.length > MAX_LINES) queue.splice(0, queue.length - MAX_LINES);
+  if (queue.length === 1) requestAnimationFrame(() => flushRows(log));
 }
 
 function highlight(log, row) {
@@ -207,10 +228,7 @@ function buildPane(pane) {
     applyFilter(row);
     if (view.paused) { view.held.push(row); if (view.held.length > MAX_LINES) view.held.shift(); }
     else if (view.follow) append(log, row);
-    else {
-      log.append(row);
-      while (log.childElementCount > MAX_LINES) log.firstChild.remove();
-    }
+    else append(log, row, false);
     const stamp = view.power && row.querySelector(".time");
     if (stamp) stamp.dataset.rel = view.power.relative(Number(row.dataset.time));
     view.count?.();
@@ -970,7 +988,10 @@ $$("nav button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
     startTools();
     startLinux();
     connectEvents();
-    setInterval(() => refreshPorts().catch(() => notify("Mất kết nối tới server, chạy lại FW Deck rồi tải lại trang")), 3000);
+    setInterval(() => {
+      // Nothing to refresh while the window is hidden.
+      if (!document.hidden) refreshPorts().catch(() => notify("Mất kết nối tới server, chạy lại FW Deck rồi tải lại trang"));
+    }, 3000);
   } catch (error) {
     notify("⚠ " + error.message);
   }

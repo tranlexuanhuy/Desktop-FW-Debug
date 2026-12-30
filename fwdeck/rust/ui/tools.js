@@ -192,6 +192,6 @@ function startTools() {
     chooseOta();
   }));
   attempt(api("/api/production").then(renderProduction));
-  setInterval(() => pollProduction().catch(() => {}), 1500);
+  setInterval(() => { if (!document.hidden) pollProduction().catch(() => {}); }, 1500);
   $$('nav [data-tab="production"]').forEach((b) => b.addEventListener("click", () => attempt(api("/api/production").then(renderProduction))));
 }
