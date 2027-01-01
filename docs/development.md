@@ -18,7 +18,7 @@ To use a browser instead of the app window:
 cargo run --release --manifest-path src-tauri/Cargo.toml -- --serve
 ```
 
-Then open http://127.0.0.1:8766. Use `--port` to change the port. The files in `ui/` and `templates/` are compiled into the binary, so rebuild after you change them.
+Then open http://127.0.0.1:8766. Use `--port` to change the port. The files in `ui/` are compiled into the binary, so rebuild after you change them.
 
 ## Check before you commit
 
@@ -54,7 +54,7 @@ Some tests are skipped when `esptool` is not installed.
 | `firmware/crash.rs`, `firmware/size.rs` | Crash decoding, Flash and RAM use |
 | `serial/` | Ports, monitor, demo device, auto-reply |
 | `linux/` | Linux boards: settings, SSH, build and deploy plan, board probe, Git download |
-| `assist/` | Tool check, error explainer, chip guide, board detection, starter projects |
+| `assist/` | Tool check, error explainer, chip guide, board detection |
 | `process/` | Runs external programs, plain or on a pseudo terminal |
 | `server/` | HTTP server, JSON API, events, system dialogs |
 | `update.rs`, `util.rs` | In-app update, small shared helpers |

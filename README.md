@@ -73,7 +73,6 @@ cargo run --release --manifest-path src-tauri/Cargo.toml
 |---|---|
 | `src-tauri/` | The Rust backend: firmware, serial, Linux board and local server code |
 | `ui/` | The interface in plain HTML, CSS and JavaScript, without a build step |
-| `templates/` | Source code of the starter firmware projects |
 | `scripts/` | Packaging and icon scripts |
 | `docs/` | Developer guide and screenshots |
 
