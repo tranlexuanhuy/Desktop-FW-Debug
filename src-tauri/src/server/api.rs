@@ -2,7 +2,6 @@
 
 use super::events::Events;
 use super::system::{pick_folder, safe_name, save_to_downloads};
-use crate::assist::{chip_guide, detect, doctor, explain};
 use crate::firmware::image::{self, Firmware};
 use crate::firmware::partition::{self, Part};
 use crate::firmware::production::{Batch, Bench};
@@ -202,8 +201,6 @@ impl App {
             "/api/production/csv" => json!({"text": self.batch.csv_text()}),
             "/api/ota" => ota::info(),
             "/api/update" => self.updates.status(),
-            "/api/doctor" => doctor::doctor(),
-            "/api/detect-board" => detect::detect_board(),
             _ => return None,
         }))
     }
@@ -211,8 +208,6 @@ impl App {
     pub fn post(&self, path: &str, body: &Value) -> Option<Result<Value>> {
         let handler: fn(&App, &Value) -> Result<Value> = match path {
             "/api/serial/open" => App::serial_open,
-            "/api/explain" => |_, b| Ok(explain::explain(text(b, "text"), text(b, "chip"))),
-            "/api/chip-guide" => |_, b| chip_guide::chip_guide(required(b, "chip")?),
             "/api/serial/close" => |a, b| {
                 a.ports.close(text(b, "port"));
                 Ok(json!({}))

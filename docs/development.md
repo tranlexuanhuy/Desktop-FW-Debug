@@ -54,7 +54,6 @@ Some tests are skipped when `esptool` is not installed.
 | `firmware/crash.rs`, `firmware/size.rs` | Crash decoding, Flash and RAM use |
 | `serial/` | Ports, monitor, demo device, auto-reply |
 | `linux/` | Linux boards: settings, SSH, build and deploy plan, board probe, Git download |
-| `assist/` | Tool check, error explainer, chip guide, board detection |
 | `process/` | Runs external programs, plain or on a pseudo terminal |
 | `server/` | HTTP server, JSON API, events, system dialogs |
 | `update.rs`, `util.rs` | In-app update, small shared helpers |

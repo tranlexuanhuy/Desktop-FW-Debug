@@ -87,17 +87,6 @@ pub fn get(key: &str) -> Result<&'static Chip> {
     CHIPS.iter().find(|c| c.key == key).ok_or_else(|| "No chip selected".to_string())
 }
 
-impl Family {
-    pub fn label(self) -> &'static str {
-        match self {
-            Family::Esp => "ESP32",
-            Family::Nrf => "nRF",
-            Family::Stm32 => "STM32",
-            Family::Rp2 => "RP2040",
-        }
-    }
-}
-
 impl Chip {
     pub fn methods(&self) -> &'static [&'static str] {
         match self.family {
