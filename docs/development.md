@@ -22,7 +22,7 @@ Then open http://127.0.0.1:8766. Use `--port` to change the port. The files in `
 
 ## Check before you commit
 
-Run these in `src-tauri/`. CI runs the same three.
+Run these in `src-tauri/`. CI runs the same three with Rust 1.90.
 
 ```bash
 cargo fmt --check
