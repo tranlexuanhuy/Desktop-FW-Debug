@@ -1,0 +1,68 @@
+/* ================= flat look: no boxes inside boxes, every pixel goes to content ================= */
+/* flat: no boxes inside boxes, every pixel goes to content */
+:root { --bg:#0c0e13; --panel:#12151c; --raised:#1a1e28; --line:#222733; --text:#e5e8f0; --dim:#848b9e; --accent:#6e8bff; --accent-2:#3cc8e6; --soft:#6e8bff24; --term:#0a0c10; --gradient:linear-gradient(var(--accent),var(--accent)); }
+:root[data-theme="light"] { --bg:#eef0f5; --panel:#fff; --raised:#eef0f6; --line:#e0e3ec; --text:#191d2a; --dim:#606880; --accent:#3d5ce0; --soft:#3d5ce016; }
+body { font-size:12.5px; }
+::-webkit-scrollbar { width:7px; height:7px; }
+button, select, input, textarea { border-radius:2px; border-color:transparent; min-height:25px; padding:2px 8px; }
+input, textarea, select { box-shadow:inset 0 -1px 0 var(--line); }
+input:focus, textarea:focus, select:focus { box-shadow:inset 0 -1px 0 var(--accent); }
+button:hover:not(:disabled) { border-color:transparent; background:var(--soft); }
+button.primary:hover:not(:disabled) { background:var(--accent); }
+.logo, nav button, .device, .toast, dialog, #palette .box, .pw-menu > div, .pw-tip, .preview, .counters div, .pw-card, .badge, .macros button,
+.power select, .power button, .power input, .power .pw-menu > summary, input[type="file"]::file-selector-button, progress { border-radius:2px; }
+/* sidebar: full-width rows */
+aside { padding:4px 0; width:var(--side, 172px); }
+.brand { padding:2px 10px 6px; font-size:13.5px; } .logo { width:22px; height:22px; } .logo svg { width:13px; height:13px; }
+nav { gap:0; } nav button { border-radius:0; min-height:28px; padding:0 10px; }
+aside h4 { margin:8px 10px 2px; font-size:10px; }
+.device { border:0; border-radius:0; background:none; margin:0; padding:4px 10px; } .device:hover { background:var(--raised); }
+.side-actions { padding:4px 4px 0; gap:1px; }
+/* panels */
+.side-wide { width:330px; } .card { padding:4px 8px 6px; }
+.card h3 { margin:-4px -8px 4px; padding:3px 8px; font-size:10.5px; letter-spacing:.07em; background:var(--raised); }
+.row.between:has(h3) { margin:-4px -8px 4px; padding:0 8px 0 0; background:var(--raised); flex-wrap:nowrap; }
+.row.between h3 { margin:0; background:none; } .row.between .row { margin:0; }
+.card > label { grid-template-columns:82px minmax(0,1fr); gap:4px; margin-bottom:2px; }
+.row { margin-bottom:4px; gap:3px; } .actions { gap:2px; margin-bottom:4px; } .actions .span2 { min-height:29px; }
+.hint { font-size:11px; margin:2px 0; }
+/* output areas run to the edges */
+.card .log, .term-box { border:0; border-radius:0; }
+.card.grow:has(> .log), .card.fill:has(> .log), .card.fill:has(> .term-box) { padding:0; }
+.card.grow:has(> .log) > h3, .card.fill:has(> .log) > h3 { margin:0; }
+.card.fill:has(> .term-box) > .row.between { margin:0; }
+.card.grow > progress { height:3px; border-radius:0; flex:none; }
+.stack.grow > .card.fill { min-height:0; }
+.log { padding:2px 8px; line-height:1.45; font-size:11.8px; }
+/* terminal panes */
+.toolbar { padding:0 4px; gap:2px; min-height:29px; }
+.segmented button { border-radius:0 !important; margin:0; min-width:28px; }
+.pane-bar { padding:1px 4px; gap:1px; }
+.pane-bar button, .toolbar button { background:none; min-height:26px; }
+.pane-bar button.on, .toolbar button.primary { border-color:transparent; box-shadow:inset 0 -2px 0 var(--accent); }
+.toolbar button.primary { background:var(--soft); color:var(--text); }
+.macros { border:0; padding:1px 4px 0; gap:2px; } .macros button { min-height:19px; }
+.send { padding:2px 4px 3px; gap:2px; }
+/* lists, tables, forms */
+.drop { border-width:1px; border-radius:2px; padding:6px; }
+.preview { margin-bottom:4px; padding:4px 8px; }
+.counters div { padding:4px; }
+.toast { padding:5px 10px; } dialog, #palette .box { padding:10px; }
+#j-sizes td, #m-rows td { padding-top:1px; padding-bottom:1px; }
+
+/* ---------- resizable boxes, folding columns ---------- */
+.rz { flex: none; z-index: 4; background: var(--line); touch-action: none; }
+.rz:hover, .rz.held { background: var(--accent); }
+.rz-x { width: 5px; cursor: col-resize; }
+.rz-y { height: 5px; cursor: row-resize; }
+[hidden] + .rz, .collapsed + .rz { display: none; }
+.col-toggle { position: sticky; top: 0; z-index: 3; align-self: flex-end; flex: none; height: 22px; min-height: 22px; margin-bottom: -22px; padding: 0 7px; background: transparent; color: var(--dim); font-size: 14px; }
+.stack.collapsed { flex: none !important; width: 24px !important; overflow: hidden; background: var(--panel); }
+.stack.collapsed > :not(.col-toggle) { display: none !important; }
+.stack.collapsed > .col-toggle { align-self: stretch; height: 100%; margin: 0; padding-top: 4px; display: flex; justify-content: center; align-items: flex-start; }
+
+@media (max-width: 760px) {
+  aside { width: 48px; padding: 8px 5px; }
+  .rz, .col-toggle { display: none; }
+  .tab:not(.column) > *, .split > * { width: auto !important; height: auto !important; flex: none !important; }
+}

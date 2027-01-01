@@ -61,6 +61,20 @@ The Linux tab needs `ssh`, `scp` and `tar` on your computer. Windows 10/11 inclu
 
 ## Build from source
 
-See [fwdeck/rust/README.md](fwdeck/rust/README.md). You need Rust 1.90 or newer.
+You need Rust 1.90 or newer. On a Mac, also install the Xcode Command Line Tools.
 
-When a tag such as `v1.1.2` is pushed (it must match the version in `fwdeck/rust/Cargo.toml`), GitHub Actions builds the three downloads above, signs the update and attaches everything to a Release. See [.github/workflows/release.yml](.github/workflows/release.yml).
+```bash
+cargo run --release --manifest-path src-tauri/Cargo.toml
+```
+
+## Repository layout
+
+| Folder | Contents |
+|---|---|
+| `src-tauri/` | The Rust backend: firmware, serial, Linux board and local server code |
+| `ui/` | The interface in plain HTML, CSS and JavaScript, without a build step |
+| `templates/` | Source code of the starter firmware projects |
+| `scripts/` | Packaging and icon scripts |
+| `docs/` | Developer guide and screenshots |
+
+See the [developer guide](docs/development.md) for the module map, tests and releases, and [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change.

@@ -1,0 +1,74 @@
+/* ---------- resizing ---------- */
+.splitter { flex: none; background: var(--line); cursor: col-resize; width: 5px; touch-action: none; }
+.splitter:hover, .splitter.held, .col-grip:hover, .col-grip.held { background: var(--accent); }
+.side-grip { margin-right: -1px; }
+aside { width: var(--side, 196px); }
+.pane { position: relative; }
+.col-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 5px; cursor: col-resize; z-index: 2; touch-action: none; }
+.pane.max > .col-grip { display: none; }
+@media (max-width: 760px) { aside { width: 48px; } .side-grip { display: none; } }
+
+/* ---------- debug view: chart and log ---------- */
+.split-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.split-view.sided { flex-direction: row; }
+.log-dock { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.dock-head { display: none; flex: none; gap: 2px; align-items: center; padding: 1px 6px; background: var(--raised); color: var(--dim); white-space: nowrap; overflow: hidden; }
+.dock-head button, .dock-head input { min-height: 22px; padding: 0 8px; font-size: 11.5px; background: transparent; }
+.dock-head input { width: 190px; min-width: 60px; margin-left: 6px; background: var(--term); color: #e5e8f0; }
+.dock-head button.on { box-shadow: inset 0 -2px 0 var(--accent); }
+.dock-head .end { margin-left: auto; }
+.dock-tools { display: contents; }
+.dock-count { padding: 0 8px; font-size: 11.5px; }
+.pane.chart-on .dock-head { display: flex; }
+.pane.chart-on > .macros { display: none; }
+.pane.chart-on .pane-bar > button[title="Pause log scrolling"] { display: none; }
+/* time, level and text in columns, as in a logger */
+.pane.chart-on .log > div { position: relative; padding-left: 92px; cursor: pointer; }
+.pane.chart-on .log > div:hover { background: var(--raised); }
+.pane.chart-on .log > div .time { position: absolute; left: 0; width: 62px; margin: 0; text-align: right; font-size: 0; }
+.pane.chart-on .log > div .time::after { content: attr(data-rel); font-size: 11.8px; }
+.pane.chart-on .log > div.lv-error::before, .pane.chart-on .log > div.lv-crash::before { content: "E"; position: absolute; left: 70px; font-weight: 700; }
+.pane.chart-on .log > div.lv-warn::before { content: "W"; position: absolute; left: 70px; font-weight: 700; }
+.split-view > .splitter { width: auto; height: 5px; cursor: row-resize; }
+.split-view.sided > .splitter { width: 5px; height: auto; cursor: col-resize; }
+.split-view > .power[hidden] + .splitter { display: none; }
+
+/* The instrument panel is always dark. */
+.power { flex: 0 0 var(--chart, 64%); min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: #0a0c10; color: #e5e8f0; font-size: 12px; }
+.power > * { flex: none; }
+.pw-top { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; padding: 1px 4px; background: #12151c; }
+.power select, .power button, .power input, .power .pw-menu > summary { background: transparent; color: #e5e8f0; border: 0; border-radius: 2px; padding: 1px 8px; font-size: 11.5px; min-height: 23px; box-shadow: none; }
+.power button:hover:not(:disabled), .power .pw-menu > summary:hover { background: #1a1e28; }
+.power button.on { background: #1a1e28; box-shadow: inset 0 -2px 0 var(--accent); }
+.pw-limit { display: flex; gap: 4px; align-items: center; color: #848b9e; }
+.power .pw-limit input { width: 62px; box-shadow: inset 0 -1px 0 #222733; }
+.pw-menu { position: relative; }
+.pw-menu > summary { list-style: none; cursor: pointer; line-height: 21px; }
+.pw-menu > summary::-webkit-details-marker { display: none; }
+.pw-menu > div { position: absolute; right: 0; top: 26px; z-index: 3; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #12151c; border: 1px solid #222733; width: 170px; }
+.pw-menu label { display: grid; grid-template-columns: 36px 1fr 12px; align-items: center; gap: 5px; }
+.pw-menu input { width: 100%; min-width: 0; }
+.pw-stats { display: flex; flex-wrap: wrap; column-gap: 14px; align-items: center; padding: 2px 8px; color: #848b9e; font-size: 11.5px; }
+.pw-stats b { margin: 0 3px 0 5px; color: #e5e8f0; font: 600 13.5px var(--mono); }
+.pw-stats:empty, .pw-hint:empty { display: none; }
+.pw-hint { padding: 2px 8px; color: #fbbf24; }
+.pw-issues { display: flex; gap: 2px; align-items: center; padding: 1px 8px; overflow-x: auto; white-space: nowrap; color: #848b9e; border-top: 1px solid #222733; }
+.pw-issues > * { flex: none; }
+.pw-issues span { margin-right: 6px; }
+.pw-issues small { margin-left: 6px; color: #848b9e; font-family: var(--mono); }
+.pw-stats small { margin-left: 4px; }
+.pw-keys { margin-left: auto; color: #848b9e; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.pw-chart { position: relative; flex: 1 1 0 !important; min-height: 90px; }
+.pw-chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+.pw-session { display: flex; align-items: center; margin: 0 8px 2px 0; }
+.pw-session span { width: 40px; padding-left: 6px; color: #848b9e; font-size: 10.5px; }
+.pw-mini { display: block; flex: 1; min-width: 0; height: 40px; cursor: grab; touch-action: none; }
+.pw-tip { position: absolute; pointer-events: none; white-space: pre; font: 11px/1.45 var(--mono); background: #12151cee; border: 1px solid #222733; padding: 4px 8px; }
+.split-view .lv-error { background: #fb718514; }
+.log .hit { outline: 1px solid var(--accent); background: var(--soft); }
+
+/* full terminal */
+.term { flex: 1; min-width: 0; min-height: 0; background: #07080d; padding: 4px 6px; overflow: hidden; }
+.term[hidden], .log-dock > .log[hidden] { display: none; }
+.term-box { display: flex; flex-direction: column; height: 340px; resize: vertical; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; }
+#ask-text { white-space: pre-wrap; word-break: break-word; max-height: 50vh; overflow: auto; }

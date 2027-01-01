@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="__TOKEN__">
+<title>FW Deck</title>
+<link rel="stylesheet" href="/vendor/xterm.css">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/shell.css">
+<link rel="stylesheet" href="/css/terminal.css">
+<link rel="stylesheet" href="/css/views.css">
+<link rel="stylesheet" href="/css/overlays.css">
+<link rel="stylesheet" href="/css/debug-view.css">
+<link rel="stylesheet" href="/css/flat.css">
+<link rel="stylesheet" href="/css/partitions.css">
+<link rel="stylesheet" href="/css/update.css">
+<link rel="stylesheet" href="/css/linux.css">
+</head>
+<body>
+<div id="update-bar" class="up-back" role="dialog" aria-modal="true" aria-labelledby="up-title" hidden>
+  <div class="up-card">
+    <div class="up-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4" fill="currentColor"/><path d="M9 6V3M15 6V3M9 21v-3M15 21v-3M6 9H3M6 15H3M21 9h-3M21 15h-3"/></svg><i class="up-badge" hidden></i></div>
+    <div class="up-spin" hidden></div>
+    <h2 id="up-title"></h2>
+    <div class="up-ver"><span id="up-cur"></span><i>→</i><span id="up-new" class="new"></span></div>
+    <div class="up-bar" hidden><b></b></div>
+    <div class="up-pct" hidden></div>
+    <p class="up-note" hidden></p>
+    <div class="up-err" hidden></div>
+    <div class="up-actions">
+      <button id="update-later">Later</button>
+      <button id="update-go" class="primary">Update now</button>
+    </div>
+  </div>
+</div>
+<aside>
+  <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4" fill="currentColor"/><path d="M9 6V3M15 6V3M9 21v-3M15 21v-3M6 9H3M6 15H3M21 9h-3M21 15h-3"/></svg></span><span>FW Deck</span></div>
+  <nav>
+    <button data-tab="project" class="active"><i><svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></i>Project</button>
+    <button data-tab="monitor"><i><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg></i>Terminal</button>
+    <button data-tab="linux"><i><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01"/></svg></i>Linux</button>
+    <button data-tab="flash"><i><svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 10-13h-6z"/></svg></i>Flash</button>
+    <button data-tab="production"><i><svg viewBox="0 0 24 24"><path d="M3 21V10l6 4v-4l6 4V5h6v16z"/></svg></i>Production</button>
+    <button data-tab="ota"><i><svg viewBox="0 0 24 24"><path d="M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M2 8.5a15 15 0 0 1 20 0"/><circle cx="12" cy="19" r="1"/></svg></i>OTA</button>
+    <button data-tab="partition"><i><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg></i>Partitions</button>
+    <button data-tab="debug"><i><svg viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="12" rx="4"/><path d="M12 8V5M8 12H3M21 12h-5M8 17l-4 3M16 17l4 3M9 5 7 3M15 5l2-2"/></svg></i>Debug</button>
+  </nav>
+  <h4>Devices</h4>
+  <div id="devices"></div>
+  <div class="spacer"></div>
+  <div class="side-actions">
+    <button id="open-palette" title="Quick search (⌘K)">Quick search <kbd>⌘K</kbd></button>
+    <button id="theme" title="Light / dark">◐</button>
+  </div>
+</aside>
+<main>
+
+<section id="project" class="tab active">
+  <div class="stack side-wide">
+    <div class="card">
+      <div class="row">
+        <button id="j-pick" class="primary">Choose folder…</button>
+        <input id="j-dir" class="wide" placeholder="or paste a path">
+      </div>
+      <div id="j-recent" class="row"></div>
+      <p class="hint">Detects PlatformIO, ESP-IDF, Zephyr, Makefile and CubeMX, then finds the firmware files and flash addresses.</p>
+    </div>
+    <div id="j-card" class="card" hidden>
+      <div class="row">
+        <h2 id="j-name"></h2>
+        <span id="j-type" class="badge"></span>
+        <span id="j-chip" class="badge accent"></span>
+        <label id="j-env-box">Env <select id="j-env"></select></label>
+      </div>
+      <div class="actions">
+        <button id="j-build-flash" class="primary span2">Build &amp; Flash</button>
+        <button id="j-build">Build</button>
+        <button id="j-flash">Flash last build</button>
+        <button id="j-monitor">Monitor</button>
+        <button id="j-clean">Clean</button>
+        <button id="j-stop" class="span2">Stop</button>
+      </div>
+      <div id="j-files"></div>
+    </div>
+    <div id="j-sizes" class="card" hidden>
+      <h3>Size across builds</h3>
+      <div id="j-size-now"></div>
+      <table>
+        <thead><tr><th>Build</th><th>Flash</th><th>±</th><th>RAM</th><th>±</th></tr></thead>
+        <tbody id="j-size-rows"></tbody>
+      </table>
+    </div>
+    <div class="card fill"></div>
+  </div>
+  <div class="card grow">
+    <h3>Output</h3>
+    <div id="j-log" class="log" data-empty="Open a project and press Build. Output appears here."></div>
+  </div>
+</section>
+
+<section id="monitor" class="tab column">
+  <div class="toolbar">
+    <button id="add-serial" class="primary">+ Serial</button>
+    <button id="add-command">+ Command</button>
+    <span class="sep"></span>
+    <div class="segmented">
+      <button data-cols="0">Auto</button>
+      <button data-cols="1">1</button>
+      <button data-cols="2">2</button>
+      <button data-cols="3">3</button>
+    </div>
+    <span class="spacer"></span>
+    <label><input type="checkbox" id="timestamps" checked> Time</label>
+    <button id="open-rules">Auto-reply</button>
+  </div>
+  <div id="grid"></div>
+  <div id="empty" class="empty" hidden>
+    <p>No terminal yet.</p>
+    <p class="hint">Click a device in the left column, or the “+ Serial” button.</p>
+  </div>
+</section>
+
+<section id="linux" class="tab" aria-label="Linux" data-state="empty">
+  <input id="l-dir" type="hidden">
+  <input id="l-file" type="file" multiple hidden>
+
+  <header class="lx-deck">
+    <div class="lx-bar">
+      <button class="lx-src-btn" id="l-pick" title="Choose a project folder on this computer">
+        <svg class="lx-ic" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <span id="lx-proj-label">Choose folder</span>
+      </button>
+
+      <div class="lx-badges" id="lx-badges" hidden></div>
+
+      <div class="lx-git">
+        <input id="lx-git-url" type="url" placeholder="Paste a Git link…" aria-label="Git link" title="Paste a Git repository URL to download it" spellcheck="false">
+        <button id="lx-git-go" type="button" title="Download the project from Git">Get</button>
+      </div>
+
+      <span class="lx-vsep"></span>
+
+      <div class="lx-board lx-needsrc" title="SSH connection details for the board">
+        <span class="lx-dot" id="lx-board-dot"></span>
+        <input id="l-user" class="lx-b-user" placeholder="root" aria-label="SSH user" title="SSH user name" spellcheck="false">
+        <span class="lx-b-sep">@</span>
+        <input id="l-host" class="lx-b-ip" placeholder="192.168.1.50" aria-label="Board IP address" title="IP address or host name" spellcheck="false">
+        <span class="lx-b-sep">:</span>
+        <input id="l-port" class="lx-b-port" placeholder="22" inputmode="numeric" aria-label="SSH port" title="SSH port">
+        <button class="lx-ibtn" id="lx-retry" type="button" title="Check the SSH connection again" aria-label="Check the SSH connection again">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        </button>
+      </div>
+
+      <span class="lx-sp"></span>
+
+      <button class="lx-cmd-btn lx-needsrc" id="lx-cmd-toggle" type="button" aria-expanded="false" aria-controls="lx-pop" title="View / edit the detected commands">
+        <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Commands
+        <span class="lx-mini-tag" id="lx-where-tag">Board</span>
+      </button>
+    </div>
+
+    <div class="lx-bar lx-needsrc">
+      <button class="primary lx-run-all" id="lx-all" data-linux="all" type="button" title="Run in order: Build → Deploy → Run">
+        <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M6 4l13 8-13 8z" fill="currentColor" stroke="none"/></svg>
+        Build &amp; Deploy &amp; Run
+      </button>
+
+      <div class="lx-act-group" role="group" aria-label="Single actions">
+        <button type="button" data-linux="build" title="Build the project">
+          <svg class="lx-ic" viewBox="0 0 24 24"><path d="m14 7 3-3 3 3-3 3M17 10 8 19l-3 1 1-3 9-9"/></svg>Build
+        </button>
+        <button type="button" data-linux="deploy" title="Copy files to the board">
+          <svg class="lx-ic" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Deploy
+        </button>
+        <button type="button" data-linux="run" title="Start on the board">
+          <svg class="lx-ic" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>Run
+        </button>
+        <button type="button" data-linux="log" title="Watch the board log live">
+          <svg class="lx-ic" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>Log
+        </button>
+      </div>
+
+      <button class="lx-sec-btn stop" id="l-stop" type="button" title="Stop the running service or task">
+        <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/></svg>
+        Stop
+      </button>
+      <button class="lx-sec-btn" id="lx-send" type="button" title="Choose or drop a file to send to the board over SCP">
+        <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+        Send file
+      </button>
+
+      <span class="lx-sp"></span>
+
+      <div class="lx-pipe" role="list" aria-label="3-step progress">
+        <span class="lx-step" id="lx-st-build" role="listitem"><span class="lx-step-i">1</span>Build</span>
+        <span class="lx-chev" aria-hidden="true">›</span>
+        <span class="lx-step" id="lx-st-copy" role="listitem"><span class="lx-step-i">2</span>Copy</span>
+        <span class="lx-chev" aria-hidden="true">›</span>
+        <span class="lx-step" id="lx-st-run" role="listitem"><span class="lx-step-i">3</span>Run</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="lx-pop" id="lx-pop" role="dialog" aria-label="Detected commands" hidden>
+    <div class="lx-pop-head">
+      <b>Detected commands</b>
+      <div class="lx-pop-actions">
+        <button class="lx-sec-btn" id="l-save" type="button" title="Save the settings to the project's fwdeck.toml">Save</button>
+        <button class="lx-ibtn" id="lx-pop-close" type="button" title="Close (Esc)" aria-label="Close">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="lx-cmd-list">
+      <div class="lx-cmd-row"><label for="l-build">Build</label><input id="l-build" placeholder="make" spellcheck="false"></div>
+      <div class="lx-cmd-row"><label for="l-files">Files</label><textarea id="l-files" rows="2" placeholder="one file per line, e.g. build/myapp" spellcheck="false"></textarea></div>
+      <div class="lx-cmd-row"><label for="l-dest">Target</label><input id="l-dest" placeholder="/usr/local/bin" spellcheck="false"></div>
+      <div class="lx-cmd-row"><label for="l-restart">Run</label><input id="l-restart" placeholder="systemctl restart myapp" spellcheck="false"></div>
+      <div class="lx-cmd-row"><label for="l-log-cmd">Log</label><input id="l-log-cmd" placeholder="journalctl -u myapp -f" spellcheck="false"></div>
+      <div class="lx-cmd-row">
+        <label>Build on</label>
+        <div class="lx-seg" role="group" aria-label="Build location">
+          <button type="button" class="on" data-build-on="board">On board</button>
+          <button type="button" data-build-on="local">On this PC</button>
+        </div>
+      </div>
+      <div class="lx-cmd-row"><label for="l-key">Key</label><input id="l-key" placeholder="default (~/.ssh)" spellcheck="false"></div>
+      <div class="lx-cmd-row"><label for="l-push-dest">Send to</label><input id="l-push-dest" value="/tmp" spellcheck="false"></div>
+    </div>
+  </div>
+
+  <div class="lx-banner warn" id="lx-key-banner" role="alert" hidden>
+    <svg class="lx-ic" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 3 2 2m-4-1 2 2"/></svg>
+    <b>SSH key needed</b>
+    <span class="lx-b-sub" id="lx-key-target"></span>
+    <span class="lx-sp"></span>
+    <button class="primary" id="lx-install-key" type="button" title="Enter the password once to install the SSH key on the board">Install key</button>
+  </div>
+
+  <div class="lx-banner err" id="lx-err-banner" role="alert" hidden>
+    <svg class="lx-ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg>
+    <b id="lx-err-title">Missing tools</b>
+    <span class="lx-b-sub" id="lx-err-sub"></span>
+    <span class="lx-sp"></span>
+    <button class="primary" id="lx-apt" type="button" title="Install the missing packages with apt on the board">Install with apt</button>
+    <button class="lx-ghost" id="lx-err-detail" type="button" title="Show details">Details</button>
+  </div>
+
+  <div class="lx-stage" id="l-drop">
+    <div class="lx-vhead">
+      <div class="lx-tabs" role="tablist" aria-label="Data area">
+        <button class="lx-tabbtn on" type="button" role="tab" aria-selected="true" data-rtab="out">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="m6 9 4 3-4 3M12 15h6"/></svg>
+          Output
+        </button>
+        <button class="lx-tabbtn" type="button" role="tab" aria-selected="false" data-rtab="log">
+          <span class="lx-live-dot" id="lx-log-dot" hidden></span>
+          Log board
+        </button>
+        <button class="lx-tabbtn" type="button" role="tab" aria-selected="false" data-rtab="ssh">
+          Terminal SSH
+        </button>
+      </div>
+
+      <div class="lx-tools">
+        <div class="lx-search" title="Search the log">
+          <svg class="lx-ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="lx-q" placeholder="Search…" aria-label="Search the log" spellcheck="false">
+          <span class="lx-hits" id="lx-hits"></span>
+        </div>
+
+        <button class="lx-flt err" id="lx-flt-err" type="button" title="Filter error lines" aria-pressed="false">E <span id="lx-cnt-err">0</span></button>
+        <button class="lx-flt warn" id="lx-flt-warn" type="button" title="Filter warnings" aria-pressed="false">W <span id="lx-cnt-warn">0</span></button>
+
+        <span class="lx-vsep"></span>
+
+        <button class="lx-ibtn on" type="button" data-layout="single" title="Single pane" aria-label="Single pane">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
+        </button>
+        <button class="lx-ibtn" type="button" data-layout="split-h" title="Split left / right (Output + Log)" aria-label="Split horizontally">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
+        </button>
+        <button class="lx-ibtn" type="button" data-layout="split-v" title="Split top / bottom (Output + Log)" aria-label="Split vertically">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/></svg>
+        </button>
+
+        <span class="lx-vsep"></span>
+
+        <button class="lx-ibtn on" id="lx-btn-ts" type="button" title="Show / hide the time column" aria-pressed="true" aria-label="Time">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        </button>
+        <button class="lx-ibtn on" id="lx-btn-scroll" type="button" title="Scroll to the bottom automatically" aria-pressed="true" aria-label="Auto-scroll">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+        </button>
+        <button class="lx-ibtn" id="lx-btn-copy" type="button" title="Copy the log" aria-label="Copy">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button class="lx-ibtn" id="lx-btn-clear" type="button" title="Clear what is shown" aria-label="Clear">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+        </button>
+        <button class="lx-ibtn" id="lx-btn-max" type="button" title="Maximise the data area (Esc to exit)" aria-pressed="false" aria-label="Maximise">
+          <svg class="lx-ic lx-ic-xs" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="lx-panes" id="lx-panes">
+      <div class="lx-pane" id="lx-pane-out" role="tabpanel">
+        <div class="lx-pane-cap">Output</div>
+        <div class="lx-stream" id="l-out" hidden></div>
+        <div class="lx-empty" id="lx-out-empty">
+          <svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <span>Choose a folder or paste a Git link to start</span>
+        </div>
+      </div>
+
+      <div class="lx-pane" id="lx-pane-log" role="tabpanel" hidden>
+        <div class="lx-pane-cap">
+          <span>Log board</span>
+          <span class="lx-sp"></span>
+          <button class="lx-cap-btn" type="button" data-linux="journal" title="Show journalctl on the board">journalctl</button>
+          <button class="lx-cap-btn" type="button" data-linux="dmesg" title="Show dmesg on the board">dmesg</button>
+        </div>
+        <div class="lx-stream" id="l-board" data-empty="Press Log, journalctl or dmesg."></div>
+      </div>
+
+      <div class="lx-pane" id="lx-pane-ssh" role="tabpanel" hidden>
+        <div class="lx-ssh-bar">
+          <span class="lx-ssh-title" id="lx-ssh-title">Terminal SSH</span>
+          <span class="lx-sp"></span>
+          <button id="l-connect" class="lx-sec-btn" type="button">Connect</button>
+        </div>
+        <div id="l-term" class="lx-term-host"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="lx-status" aria-label="Status">
+    <span class="lx-st-item" id="lx-st-conn"><span class="lx-dot"></span><span class="mono">Not connected</span></span>
+    <span class="lx-st-item mono" id="lx-st-arch">—</span>
+    <span class="lx-sp"></span>
+    <span class="lx-st-item mono" id="lx-st-lines">0 lines</span>
+    <span class="lx-st-item mono" id="lx-st-run"></span>
+  </footer>
+</section>
+
+<section id="flash" class="tab">
+  <div class="stack side-wide">
+    <div class="card">
+      <h3>Chip and port</h3>
+      <label>Chip <select id="f-chip"></select></label>
+      <label>Method <select id="f-method"></select></label>
+      <label>Port <select id="f-port" class="port-select"></select></label>
+      <label>Baud <select id="f-baud"><option>115200</option><option selected>460800</option><option>921600</option></select></label>
+    </div>
+    <div class="card">
+      <h3>Firmware files</h3>
+      <div id="drop" class="drop">Drop .bin / .hex / .elf / .uf2 files here, or click to choose
+        <input type="file" id="f-file" multiple hidden></div>
+      <div id="f-files"></div>
+    </div>
+    <div class="card fill">
+      <div id="f-warnings"></div>
+      <pre id="f-preview" class="preview"></pre>
+      <div class="actions">
+        <button id="f-go" class="primary span2">Flash</button>
+        <button data-action="info">Read chip info</button>
+        <button id="f-stop">Stop</button>
+        <button data-action="erase" class="danger">Erase all flash</button>
+        <button data-action="recover" id="f-recover" class="danger">Recover nRF</button>
+      </div>
+    </div>
+  </div>
+  <div class="card grow">
+    <h3>Result</h3>
+    <progress id="f-progress" max="100" value="0"></progress>
+    <div id="f-log" class="log" data-empty="The flashing log appears here."></div>
+  </div>
+</section>
+
+<section id="production" class="tab">
+  <div class="stack side-wide">
+    <div class="card">
+      <h3>Batch flashing</h3>
+      <p class="hint">Uses the chip and files from the Flash tab. ESP: plug in a board and it flashes automatically. nRF / STM32: attach the debugger, then press “Flash this board”.</p>
+      <div id="m-config" class="preview"></div>
+      <div class="actions">
+        <button id="m-start" class="primary span2">Start</button>
+        <button id="m-next" class="primary span2" hidden>Flash this board</button>
+        <button id="m-stop">Stop</button>
+        <button id="m-edit">Change files…</button>
+      </div>
+    </div>
+    <div class="card fill">
+      <div class="counters">
+        <div class="pass"><b id="m-pass">0</b>PASS</div>
+        <div class="fail"><b id="m-fail">0</b>FAIL</div>
+      </div>
+      <div id="m-state" class="hint"></div>
+    </div>
+  </div>
+  <div class="stack grow">
+    <div class="card table-card">
+      <div class="row between"><h3>Boards flashed</h3><button id="m-csv">Save CSV</button></div>
+      <table>
+        <thead><tr><th>Time</th><th>Chip ID (MAC / UID)</th><th>Port</th><th>Result</th><th>Sec</th></tr></thead>
+        <tbody id="m-rows"></tbody>
+      </table>
+    </div>
+    <div class="card fill">
+      <h3>Log</h3>
+      <div id="m-log" class="log" data-empty="Not started."></div>
+    </div>
+  </div>
+</section>
+
+<section id="ota" class="tab">
+  <div class="stack side-wide">
+    <div class="card fill">
+      <h3>Over-the-air update</h3>
+      <label>Method <select id="o-method"></select></label>
+      <div id="o-missing" class="warn"></div>
+      <label><span id="o-target-label">Address</span> <input id="o-target" list="o-hosts"></label>
+      <datalist id="o-hosts"></datalist>
+      <button id="o-discover">Find devices on the network</button>
+      <label id="o-password-box">Password <input id="o-password" type="password" autocomplete="off"></label>
+      <label id="o-field-box">Field name <input id="o-field" value="firmware"></label>
+      <label>Firmware file <input type="file" id="o-file" accept=".bin,.hex"></label>
+      <div class="actions">
+        <button id="o-upload" class="primary">Send firmware</button>
+        <button id="o-stop">Stop</button>
+      </div>
+      <div id="o-smp" class="actions">
+        <button id="o-state">Show images on the device</button>
+        <button id="o-confirm" class="danger">Confirm image</button>
+      </div>
+      <p id="o-help" class="hint"></p>
+    </div>
+  </div>
+  <div class="card grow">
+    <h3>Result</h3>
+    <div id="o-log" class="log" data-empty="The OTA log appears here."></div>
+  </div>
+</section>
+
+<section id="partition" class="tab column">
+  <div class="toolbar">
+    <label>Chip <select id="p-chip"></select></label>
+    <label id="p-flash-box">Flash <select id="p-flash"></select></label>
+    <label>Template <select id="p-template"></select></label>
+    <button id="p-add">+ Partition</button>
+    <button id="p-fill" title="Let the last partition take all free space">⇥ Fill free space</button>
+    <span class="spacer"></span>
+    <button id="p-download" class="primary">Save file</button>
+  </div>
+  <div id="p-usage"></div>
+  <div id="p-map"></div>
+  <div id="p-ruler"></div>
+  <div class="split">
+    <div class="card grow scroll">
+      <div id="p-errors"></div>
+      <table>
+        <thead><tr><th></th><th>Name</th><th>Type</th><th>SubType</th><th>Offset</th><th>Size</th><th class="num">Capacity</th><th></th></tr></thead>
+        <tbody id="p-rows"></tbody>
+      </table>
+    </div>
+    <div class="card output">
+      <div class="row between"><h3 id="p-filename"></h3><button id="p-copy">Copy</button></div>
+      <pre id="p-output"></pre>
+    </div>
+  </div>
+</section>
+
+<section id="debug" class="tab">
+  <div class="card grow">
+    <h3>Decode a crash</h3>
+    <p class="hint">Paste an ESP crash log (Backtrace) or Cortex-M registers (PC, LR, CFSR). An .elf file turns addresses into function names and line numbers.</p>
+    <div class="row"><span>.elf file</span><input type="file" id="d-elf" accept=".elf,.out,.axf"></div>
+    <textarea id="d-text" rows="9" placeholder="Backtrace: 0x400d1a2c:0x3ffb4f10 ...&#10;or CFSR=0x00000400 PC=0x08001234"></textarea>
+    <div class="row">
+      <button id="d-decode" class="primary">Decode</button>
+      <button id="d-size">Show Flash/RAM usage</button>
+    </div>
+    <pre id="d-out" class="preview tall"></pre>
+  </div>
+  <div class="stack side-narrow">
+    <div class="card fill">
+      <h3>Hex calculator</h3>
+      <label>Number <input id="c-num" placeholder="0x10000"></label>
+      <pre id="c-out" class="preview"></pre>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<dialog id="rules">
+  <h3>Auto-reply</h3>
+  <p class="hint">When the serial log contains the text on the left, FW Deck sends the text on the right to the device. A rule that keeps repeating turns itself off.</p>
+  <div id="r-rows"></div>
+  <div class="row">
+    <button id="r-add">+ Rule</button>
+    <span class="spacer"></span>
+    <button id="r-cancel">Close</button>
+    <button id="r-save" class="primary">Save</button>
+  </div>
+</dialog>
+
+<dialog id="ask">
+  <p id="ask-text"></p>
+  <input id="ask-input" class="wide">
+  <div class="row">
+    <span class="spacer"></span>
+    <button id="ask-cancel">Cancel</button>
+    <button id="ask-ok" class="primary">OK</button>
+  </div>
+</dialog>
+
+<div id="toasts"></div>
+<div id="palette" hidden>
+  <div class="box">
+    <input id="palette-input" placeholder="Type to search: open a port, run a command, switch tab…">
+    <div id="palette-list"></div>
+  </div>
+</div>
+
+<script src="/vendor/xterm.js"></script>
+<script src="/vendor/addon-fit.js"></script>
+<script src="/js/core/dom.js"></script>
+<script src="/js/core/api.js"></script>
+<script src="/js/core/state.js"></script>
+<script src="/js/core/dialogs.js"></script>
+<script src="/js/core/log.js"></script>
+<script src="/js/core/resize.js"></script>
+<script src="/js/terminal/term.js"></script>
+<script src="/js/terminal/power-readings.js"></script>
+<script src="/js/terminal/power-chart.js"></script>
+<script src="/js/terminal/plot.js"></script>
+<script src="/js/terminal/macros.js"></script>
+<script src="/js/terminal/devices.js"></script>
+<script src="/js/terminal/split-view.js"></script>
+<script src="/js/terminal/panes.js"></script>
+<script src="/js/views/project.js"></script>
+<script src="/js/views/flash.js"></script>
+<script src="/js/views/production.js"></script>
+<script src="/js/views/ota.js"></script>
+<script src="/js/views/partitions.js"></script>
+<script src="/js/views/debug.js"></script>
+<script src="/js/views/autoreply.js"></script>
+<script src="/js/linux/board.js"></script>
+<script src="/js/linux/logs.js"></script>
+<script src="/js/linux/start.js"></script>
+<script src="/js/app/events.js"></script>
+<script src="/js/app/palette.js"></script>
+<script src="/js/app/theme.js"></script>
+<script src="/js/app/update.js"></script>
+<script src="/js/app/main.js"></script>
+</body>
+</html>

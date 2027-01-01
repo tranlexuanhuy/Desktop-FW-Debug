@@ -1,12 +1,15 @@
 # Build output
 target/
-dist/
 gen/
+dist/
+out/
 
 # Local data: uploaded firmware, history, logs
 data/
 
+# Local tools and editors
+.claude/
+.venv/
 __pycache__/
 *.pyc
 .DS_Store
-.venv/

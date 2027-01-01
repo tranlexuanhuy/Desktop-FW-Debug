@@ -13,7 +13,7 @@ permissions:
 
 defaults:
   run:
-    working-directory: fwdeck/rust
+    working-directory: src-tauri
 
 jobs:
   build:
@@ -36,7 +36,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: fwdeck/rust
+          workspaces: src-tauri
 
       - name: Check tag and update key
         shell: bash
@@ -66,9 +66,9 @@ jobs:
         run: |
           mkdir out
           cd target/${{ matrix.target }}/release/bundle/macos
-          ditto -c -k --keepParent "FW Deck.app" "$GITHUB_WORKSPACE/fwdeck/rust/out/FW-Deck-${{ matrix.name }}.zip"
-          cp "FW Deck.app.tar.gz" "$GITHUB_WORKSPACE/fwdeck/rust/out/FW-Deck-${{ matrix.name }}.app.tar.gz"
-          cp "FW Deck.app.tar.gz.sig" "$GITHUB_WORKSPACE/fwdeck/rust/out/FW-Deck-${{ matrix.name }}.app.tar.gz.sig"
+          ditto -c -k --keepParent "FW Deck.app" "$GITHUB_WORKSPACE/src-tauri/out/FW-Deck-${{ matrix.name }}.zip"
+          cp "FW Deck.app.tar.gz" "$GITHUB_WORKSPACE/src-tauri/out/FW-Deck-${{ matrix.name }}.app.tar.gz"
+          cp "FW Deck.app.tar.gz.sig" "$GITHUB_WORKSPACE/src-tauri/out/FW-Deck-${{ matrix.name }}.app.tar.gz.sig"
 
       - name: Collect files (Windows)
         if: runner.os == 'Windows'
@@ -81,7 +81,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: FW-Deck-${{ matrix.name }}
-          path: fwdeck/rust/out/*
+          path: src-tauri/out/*
           if-no-files-found: error
 
   release:
